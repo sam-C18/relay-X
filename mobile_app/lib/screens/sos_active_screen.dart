@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/sos_message.dart';
+import '../foundation/contracts/sos_protocol.dart';
+import '../foundation/application/local_sos_envelope_factory.dart';
 import '../services/sos_service.dart';
 import '../widgets/app_theme.dart';
 
@@ -7,10 +9,14 @@ import '../widgets/app_theme.dart';
 /// Displays live message ID, GPS coordinates, and relay status.
 class SosActiveScreen extends StatefulWidget {
   final SosMessage? message;
+  final SosEnvelope? protocolEnvelope;
+  final Future<void> Function(ConfirmedSosMessage)? onConfirmedSos;
 
   const SosActiveScreen({
     super.key,
     this.message,
+    this.protocolEnvelope,
+    this.onConfirmedSos,
   });
 
   @override
@@ -64,12 +70,17 @@ class _SosActiveScreenState extends State<SosActiveScreen>
       if (!mounted) return;
       setState(() => _isLoading = false);
 
-      // Broadcast SOS via mesh networking
-      await _sosService.broadcastSos(message);
-
-      // Listen for incoming relay messages from other devices
-      if (!mounted) return;
-      _subscribeToRelayMessages();
+      final envelope = widget.protocolEnvelope;
+      final activateV1 = widget.onConfirmedSos;
+      if (envelope != null && activateV1 != null) {
+        await activateV1(ConfirmedSosMessage(
+          legacyMessage: message,
+          envelope: envelope,
+        ));
+      } else {
+        // Legacy route remains operational for callers outside v1 composition.
+        await _sosService.broadcastSos(message);
+      }
 
       // Optional: keep relay simulation for UI feedback animation
       _sosService.startRelaySimulation(_message, (updated) {
@@ -83,41 +94,6 @@ class _SosActiveScreenState extends State<SosActiveScreen>
         });
       }
     }
-  }
-
-  /// Subscribe to incoming relay messages from other devices
-  void _subscribeToRelayMessages() {
-    // Listen to WiFi Direct messages
-    _sosService.wifiDirectManager.incomingMessages.listen(
-      (incomingMessage) {
-        print('[SosActiveScreen] Received relay: ${incomingMessage.messageId}');
-        // Relay the message (will check dedup cache)
-        _sosService.broadcastSosRelay(incomingMessage, (relayedMessage) {
-          if (relayedMessage != null && mounted) {
-            setState(() => _message = relayedMessage);
-          }
-        });
-      },
-      onError: (err) {
-        print('[SosActiveScreen] WiFi Direct listen error: $err');
-      },
-    );
-
-    // Listen to BLE messages
-    _sosService.bleManager.incomingMessages.listen(
-      (incomingMessage) {
-        print('[SosActiveScreen] Received BLE relay: ${incomingMessage.messageId}');
-        // Relay the message (will check dedup cache)
-        _sosService.broadcastSosRelay(incomingMessage, (relayedMessage) {
-          if (relayedMessage != null && mounted) {
-            setState(() => _message = relayedMessage);
-          }
-        });
-      },
-      onError: (err) {
-        print('[SosActiveScreen] BLE listen error: $err');
-      },
-    );
   }
 
   /// Create the SOS message with real GPS coordinates
@@ -146,7 +122,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
   void dispose() {
     _ringController.dispose();
     _flashController.dispose();
-    _sosService.dispose();
+    _sosService.dispose(disposeTransports: widget.onConfirmedSos == null);
     super.dispose();
   }
 

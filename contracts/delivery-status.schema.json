@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://relayx.example/contracts/delivery-status-1.0.schema.json",
+  "title": "RELAYX Delivery Status Definitions",
+  "description": "Peer/link delivery and backend synchronization are independent status dimensions. A status in either dimension does not imply rescue-service response.",
+  "$defs": {
+    "peerDeliveryStatus": {
+      "title": "Peer and link delivery status",
+      "type": "string",
+      "enum": ["received", "accepted", "duplicate", "relay_queued", "failed", "expired"],
+      "$comment": "received is link receipt; accepted is local application acceptance; relay_queued means peer send scheduled."
+    },
+    "backendSyncStatus": {
+      "title": "Backend synchronization status",
+      "type": "string",
+      "enum": ["pending", "queued", "syncing", "duplicate", "delivered_to_backend", "failed", "expired"],
+      "$comment": "delivered_to_backend means the backend persisted the message; duplicate means messageId was already persisted."
+    }
+  }
+}

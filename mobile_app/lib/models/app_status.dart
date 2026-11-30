@@ -3,8 +3,7 @@ class AppStatus {
   final bool bluetoothEnabled;
   final bool locationEnabled;
 
-  /// Wi-Fi Direct (P2P) permission — allows device-to-device WiFi without
-  /// a router. Used as a secondary mesh channel alongside Bluetooth.
+  /// Nearby Connections availability (legacy field name retained for callers).
   /// Android: ACCESS_WIFI_STATE + CHANGE_WIFI_STATE + ACCESS_FINE_LOCATION
   /// iOS: requires NetworkExtension entitlement (MultipeerConnectivity)
   final bool wifiDirectEnabled;
@@ -15,7 +14,7 @@ class AppStatus {
     required this.wifiDirectEnabled,
   });
 
-  /// SOS can be triggered when Bluetooth OR Wi-Fi Direct is available,
+  /// SOS can be triggered when BLE OR Nearby Connections is available,
   /// AND Location is granted (needed to embed GPS in the SOS payload).
   bool get canSendSos =>
       (bluetoothEnabled || wifiDirectEnabled) && locationEnabled;

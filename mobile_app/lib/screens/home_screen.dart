@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 // import '../models/app_status.dart';
 import '../services/gps_service.dart';
-import '../services/bluetooth_service.dart';
 import '../services/sos_service.dart';
+import '../foundation/adapters/ble_communication_adapter.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/status_indicator.dart';
 import '../widgets/sos_button.dart';
@@ -22,15 +27,13 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isSending = false;
 
   final GpsService _gpsService = GpsService();
-  final BluetoothService btService = BluetoothService();
+  final BleCommunicationAdapter _bleAdapter = BleCommunicationAdapter();
+  StreamSubscription<BleStatus>? _bleStatusSubscription;
   final SosService _sosService = SosService();
   bool _locationEnabled = false;
   bool _bluetoothEnabled = false;
   bool _wifiDirectManager = false;
 
-  // Bluetooth messaging state
-  int _btSentCount = 0;
-  int _btReceivedCount = 0;
 
   bool get _canSendSos{
     return _bluetoothEnabled && _locationEnabled;
@@ -40,29 +43,25 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _initServices();
-    _subscribeToBluetoothMessages();
-  }
-
-  /// Subscribe to incoming Bluetooth messages
-  void _subscribeToBluetoothMessages() {
-    btService.incomingMessages.listen((message) {
+    _bleStatusSubscription = _bleAdapter.bluetoothStatusStream.listen((status) {
       if (!mounted) return;
-      setState(() {
-        _btReceivedCount = btService.receivedCount;
-      });
+      setState(() => _bluetoothEnabled = status == BleStatus.ready);
     });
   }
   Future<void> _initServices() async{
     await _checkBluetooth();
     await Future.delayed(const Duration(milliseconds: 500));
     await _checkGps();
-    // Request WiFi Direct permission (Android 13+)
     await _requestNearbyWifiPermission();
   }
 
-  /// Request NEARBY_WIFI_DEVICES permission for WiFi Direct (Android 13+)
+  /// Request the Android 13+ Nearby Connections runtime permission.
   Future<void> _requestNearbyWifiPermission() async {
     try {
+      if (!Platform.isAndroid ||
+          (await DeviceInfoPlugin().androidInfo).version.sdkInt < 33) {
+        return;
+      }
       final status = await Permission.nearbyWifiDevices.request();
       if (status.isDenied) {
         print('NEARBY_WIFI_DEVICES permission denied');
@@ -74,15 +73,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 Future<void> _checkBluetooth() async {
-  final hasPermission = await btService.requestBluetoothPermissions();
-
-  // Force Bluetooth ON (popup)
-  await btService.enableBluetoothHardware();
-
-  // Thoda sa wait (important, warna false aa sakta hai)
-  await Future.delayed(const Duration(milliseconds: 500));
-
-  final isBtOn = await btService.isBluetoothEnabled();
+  final permissions = await _bleAdapter.requestPermissions();
+  final hasPermission = permissions.values.every((status) => status.isGranted);
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  final isBtOn = _bleAdapter.bluetoothEnabled;
 
   if (!mounted) return;
 
@@ -90,6 +84,7 @@ Future<void> _checkBluetooth() async {
     _bluetoothEnabled = hasPermission && isBtOn;
   });
 }
+
   
   Future<void> _checkGps() async {
     final hasPermission = await _gpsService.requestLocationPermission();
@@ -100,6 +95,13 @@ Future<void> _checkBluetooth() async {
     setState(() {
       _locationEnabled = hasPermission && serviceEnabled;
     });
+  }
+
+  @override
+  void dispose() {
+    _bleStatusSubscription?.cancel();
+    unawaited(_bleAdapter.dispose());
+    super.dispose();
   }
 
   void _handleSosPressed() async {
@@ -201,7 +203,7 @@ Future<void> _checkBluetooth() async {
     );
   }
 
-  // ── Status chips for BT / Wi-Fi Direct / GPS ──────────────────
+  // ── Status chips for BLE / Nearby Connections / GPS ───────────
   Widget _buildStatusBar() {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
@@ -223,7 +225,7 @@ Future<void> _checkBluetooth() async {
           Container(width: 1, height: 20, color: AppTheme.borderColor),
           StatusIndicator(
             icon: Icons.wifi_tethering_rounded,
-            label: 'P2P',
+            label: 'NEARBY',
             statusText: _wifiDirectManager ? 'ON' : 'OFF',
             isActive: _wifiDirectManager,
           ),
@@ -256,7 +258,7 @@ Future<void> _checkBluetooth() async {
         Text(
           _canSendSos
               ? 'PRESS SOS TO SEND EMERGENCY SIGNAL'
-              : 'ENABLE BLUETOOTH OR WI-FI DIRECT + GPS',
+              : 'ENABLE BLE OR NEARBY CONNECTIONS + GPS',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: _canSendSos
@@ -268,16 +270,6 @@ Future<void> _checkBluetooth() async {
           ),
         ),
         const SizedBox(height: 16),
-        // Bluetooth messaging stats
-        Text(
-          'BT: Sent: $_btSentCount | Received: $_btReceivedCount',
-          style: const TextStyle(
-            color: AppTheme.textMuted,
-            fontSize: 10,
-            letterSpacing: 0.5,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
       ],
     );
   }
@@ -326,7 +318,7 @@ Future<void> _checkBluetooth() async {
           const SizedBox(width: 8),
           _buildModeChip(
             Icons.wifi_tethering_rounded,
-            'WI-FI P2P',
+            'NEARBY',
             _wifiDirectManager,
           ),
         ],

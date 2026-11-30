@@ -11,14 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:signallost/main.dart';
 
 void main() {
-  testWidgets('SignalLost app launches successfully', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const SignalLostApp());
+  testWidgets('SignalLost app hosts its injected home screen',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(SignalLostApp(
+      homeBuilder: (_) => const Scaffold(body: Text('Test home screen')),
+    ));
 
-    // Verify the app builds and home screen is visible
     expect(find.byType(MaterialApp), findsOneWidget);
-    
-    // Verify no exceptions occurred
+    expect(find.text('Test home screen'), findsOneWidget);
     await tester.pumpAndSettle();
   });
 }

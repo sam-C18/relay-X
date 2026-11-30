@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import '../models/sos_message.dart';
+import '../foundation/application/local_sos_envelope_factory.dart';
 import '../widgets/app_theme.dart';
 
 /// Screen displayed before broadcasting SOS.
 /// Shows message details and lets user review before confirming.
 class SosConfirmationScreen extends StatefulWidget {
   final SosMessage message;
+  final LocalSosEnvelopeFactory envelopeFactory;
 
   const SosConfirmationScreen({
     super.key,
     required this.message,
+    required this.envelopeFactory,
   });
 
   @override
@@ -19,15 +22,24 @@ class SosConfirmationScreen extends StatefulWidget {
 class _SosConfirmationScreenState extends State<SosConfirmationScreen> {
   bool _isConfirming = false;
 
-  void _handleConfirm() {
+  Future<void> _handleConfirm() async {
     setState(() => _isConfirming = true);
 
-    // Small delay for UI feedback, then navigate to active screen
-    Future.delayed(const Duration(milliseconds: 500), () {
+    try {
+      final confirmed =
+          await widget.envelopeFactory.createConfirmed(widget.message);
+      // Keep the existing confirmation feedback delay before activating SOS.
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
       Navigator.pop(context);
-      Navigator.pushNamed(context, '/sos-active', arguments: widget.message);
-    });
+      Navigator.pushNamed(context, '/sos-active', arguments: confirmed);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isConfirming = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not prepare SOS message: $error')),
+      );
+    }
   }
 
   void _handleCancel() {

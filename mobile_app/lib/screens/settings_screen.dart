@@ -4,11 +4,11 @@ import '../widgets/app_theme.dart';
 /// Settings screen — manage all permissions required by SignalLost.
 ///
 /// Mesh transport permissions (any ONE is enough to send SOS):
-///   • Bluetooth   — BLE/Classic mesh relay between nearby devices
-///   • Wi-Fi Direct (P2P) — higher-range, higher-bandwidth relay channel
+///   • Bluetooth Low Energy (BLE) — relay transport
+///   • Google Nearby Connections — replaceable peer transport (not Wi-Fi Direct)
 ///                   Android: ACCESS_WIFI_STATE + CHANGE_WIFI_STATE
-///                            + ACCESS_FINE_LOCATION (required by Android for P2P discovery)
-///                   iOS:     MultipeerConnectivity framework (Wi-Fi + BT combined)
+///                            + location permission on older Android versions
+///                   iOS:     Platform support depends on Nearby Connections plugin
 ///
 /// Location permission (REQUIRED for SOS GPS payload):
 ///   • Android: ACCESS_FINE_LOCATION
@@ -62,7 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildToggleCard(
                     icon: Icons.bluetooth_rounded,
                     title: 'Bluetooth',
-                    subtitle: 'BLE/Classic mesh relay — short range, low power',
+                    subtitle: 'BLE mesh transport — short range, low power',
                     badgeLabel: 'MESH',
                     value: _bluetoothEnabled,
                     onChanged: (v) => setState(() => _bluetoothEnabled = v),
@@ -76,13 +76,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Wi-Fi Direct card
+                  // Nearby Connections card
                   _buildToggleCard(
                     icon: Icons.wifi_tethering_rounded,
-                    title: 'Wi-Fi Direct (P2P)',
+                    title: 'Nearby Connections',
                     subtitle:
-                        'Device-to-device WiFi — longer range, higher speed',
-                    badgeLabel: 'P2P',
+                        'Google peer-to-peer transport over available radios',
+                    badgeLabel: 'NEARBY',
                     badgeColor: AppTheme.wifiBlue,
                     value: _wifiDirectEnabled,
                     onChanged: (v) => setState(() => _wifiDirectEnabled = v),
@@ -92,9 +92,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? null
                         : () => setState(() => _wifiDirectEnabled = true),
                     permNote:
-                        'Android: ACCESS_WIFI_STATE + CHANGE_WIFI_STATE\n'
-                        '+ ACCESS_FINE_LOCATION (required for P2P discovery)\n'
-                        'iOS: MultipeerConnectivity (Wi-Fi + BT combined)',
+                        'Android: Nearby Wi-Fi / Bluetooth permissions\n'
+                        '+ location permission on older Android versions',
                     highlightColor: AppTheme.wifiBlue,
                   ),
 
@@ -169,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.hub_rounded,
                     title: 'Dual Mesh Protocol',
                     subtitle:
-                        'Bluetooth + Wi-Fi P2P work in parallel for maximum reach.',
+                        'BLE and Nearby Connections are separate replaceable adapters.',
                   ),
 
                   const SizedBox(height: 20),
@@ -445,8 +444,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   TextSpan(
                     text:
-                        '— BT + Wi-Fi P2P running in parallel. '
-                        'Maximum relay range and redundancy.',
+                        '— BLE and Nearby Connections transports are available. '
+                        'Radio behavior requires physical-device testing.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 ],
@@ -511,7 +510,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       color = AppTheme.successGreen;
       icon = Icons.check_circle_outline_rounded;
     } else if (_canSendSos) {
-      message = 'SOS ready. Enable Wi-Fi Direct for dual mesh coverage.';
+      message = 'SOS ready. Enable Nearby Connections for another transport.';
       color = AppTheme.warningOrange;
       icon = Icons.info_outline_rounded;
     } else {

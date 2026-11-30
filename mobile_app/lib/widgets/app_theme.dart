@@ -16,7 +16,7 @@ class AppTheme {
   static const Color textSecondary = Color(0xFF8E8E9A);
   static const Color textMuted = Color(0xFF4A4A56);
   static const Color successGreen = Color(0xFF30D158);
-  static const Color wifiBlue = Color(0xFF0A84FF);    // Wi-Fi Direct indicator
+  static const Color wifiBlue = Color(0xFF0A84FF);    // Nearby transport indicator
   static const Color warningOrange = Color(0xFFFF9500);
   static const Color disabledGrey = Color(0xFF3A3A42);
 

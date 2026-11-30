@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:device_info_plus/device_info_plus.dart';
+import '../foundation/application/sos_message_id_generator.dart';
 import '../models/sos_message.dart';
 import '../network/wifi_direct_manager.dart';
 import '../network/ble_manager.dart';
@@ -11,17 +11,16 @@ import 'gps_service.dart';
 /// Integrates real GPS data from GpsService and mesh networking.
 class SosService {
   Timer? _relayTimer;
-  final _random = Random();
+  final _messageIdGenerator = SosMessageIdGenerator();
   final _gpsService = GpsService();
   final wifiDirectManager = WifiDirectManager();
   final bleManager = BleManager();
   final _sosRepository = SosRepository();
   final _deviceInfo = DeviceInfoPlugin();
 
-  /// Generates a unique 8-character hex message ID
+  /// Generates the stable identifier for an original SOS message.
   String generateMessageId() {
-    final hex = _random.nextInt(0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
-    return 'SOS-${hex.toUpperCase()}';
+    return _messageIdGenerator.generate();
   }
 
   /// Get this device's ID (brand + model)
@@ -75,7 +74,7 @@ class SosService {
       // Cache the message locally to prevent rebroadcast
       _sosRepository.cacheMessage(message.messageId, message.deviceId);
 
-      // Broadcast via Wi-Fi Direct
+      // Broadcast via Google Nearby Connections (legacy manager name retained).
       final wfResult = await wifiDirectManager.broadcastMessage(message);
 
       // Broadcast via BLE fallback
@@ -86,48 +85,6 @@ class SosService {
     } catch (e) {
       print('[SosService] Broadcast failed: $e');
       return false;
-    }
-  }
-
-  /// Handle incoming SOS message from other device - relay if not duplicate
-  Future<void> broadcastSosRelay(
-    SosMessage incomingMessage,
-    Function(SosMessage?) onRelayUpdate,
-  ) async {
-    try {
-      // Check if we've seen this message before (deduplication)
-      if (_sosRepository.isDuplicate(incomingMessage.messageId)) {
-        print('[SosService] Duplicate SOS ignored: ${incomingMessage.messageId}');
-        return;
-      }
-
-      // Check hop limit (max 10 hops)
-      if (!_sosRepository.canRelay(incomingMessage.messageId)) {
-        print('[SosService] SOS relay limit reached: ${incomingMessage.messageId}');
-        return;
-      }
-
-      // Cache this message
-      _sosRepository.cacheMessage(incomingMessage.messageId, incomingMessage.deviceId);
-
-      // Increment relay count and add this device to chain
-      final deviceId = await getDeviceId();
-      _sosRepository.addToRelayChain(incomingMessage.messageId, deviceId);
-
-      final relayedMessage = incomingMessage.copyWith(
-        relayCount: incomingMessage.relayCount + 1,
-      );
-
-      // Relay to other nearby devices
-      await broadcastSos(relayedMessage);
-
-      print('[SosService] Relayed SOS ${incomingMessage.messageId} (hop: ${relayedMessage.relayCount})');
-
-      // Notify UI of relay
-      onRelayUpdate(relayedMessage);
-    } catch (e) {
-      print('[SosService] Relay failed: $e');
-      onRelayUpdate(null);
     }
   }
 
@@ -155,9 +112,11 @@ class SosService {
     _relayTimer = null;
   }
 
-  void dispose() {
+  void dispose({bool disposeTransports = true}) {
     _relayTimer?.cancel();
-    wifiDirectManager.dispose();
-    bleManager.dispose();
+    if (disposeTransports) {
+      wifiDirectManager.dispose();
+      bleManager.dispose();
+    }
   }
 }
