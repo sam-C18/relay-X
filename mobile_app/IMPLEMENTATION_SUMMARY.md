@@ -1,10 +1,22 @@
-# Signal Lost MVP - Implementation Complete ✅
+# Current transport status (Step 2)
+
+- Active transport implementations are BLE through `flutter_reactive_ble` and Google Nearby Connections through `nearby_connections`.
+- `WifiDirectManager` and `wifi_direct_manager.dart` are historical names; the implementation calls Google Nearby Connections APIs with `Strategy.P2P_CLUSTER`. This is not a native Wi-Fi Direct implementation.
+- `foundation/adapters/ble_communication_adapter.dart` and `nearby_communication_adapter.dart` adapt those managers to `CommunicationPort`. The adapters pass raw frames and do not select a relay strategy.
+- Classic Bluetooth/SPP (`flutter_bluetooth_serial`) is retired and is out of scope. It may be reconsidered as a separate future adapter.
+- BLE Bluetooth-state monitoring uses `flutter_reactive_ble` status. Legacy screen receive/relay listeners remain active; coordinator wiring and receive-path cutover are not part of Step 2.
+- Android manifest permissions were checked by use: Nearby/Wi-Fi state and location permissions remain for Google Nearby/GPS; modern Bluetooth scan/connect/advertise remain for BLE; legacy Bluetooth permissions are capped at API 30 for Nearby Connections; `NEARBY_WIFI_DEVICES` is declared for Android 13+.
+- No BLE or Nearby physical-device radio test has been performed as part of this change.
+
+# Historical implementation notes — not a verified status report
+
+The claims below describe an earlier implementation snapshot and have not been validated by device tests. In the current repository, BLE advertising is a placeholder, relay progress includes a UI simulation, the FastAPI and dashboard modules were empty before the foundation scaffold, and the gateway has no verified end-to-end caller. Treat the claims below as historical context, not as proof that those flows work.
 
 ## What Has Been Done
 
 ### Core MVP Features
 1. **SOS Mesh Relay System**
-   - ✅ Wi-Fi Direct (P2P) relay via `nearby_connections` plugin
+   - Historical claim: “Wi-Fi Direct” via `nearby_connections`; the code is Google Nearby Connections, not native Wi-Fi Direct, and radio behavior is unverified.
    - ✅ Bluetooth/BLE fallback mesh via `flutter_reactive_ble`
    - ✅ Real GPS embedding with device ID (brand + model)
 
@@ -27,7 +39,7 @@
 
 5. **Android Integration**
    - ✅ Complete manifest with all required permissions
-   - ✅ Runtime permission requests in GpsService & BluetoothService
+   - Historical claim: runtime permission requests in GpsService and Classic BluetoothService. Current BLE state and permissions use the BLE adapter/`flutter_reactive_ble`; Classic Bluetooth is retired.
    - ✅ Device info extraction (brand + model)
 
 ---
@@ -129,8 +141,8 @@ SosGateway (Internet devices)
 
 ## Key Design Decisions
 
-**Why `nearby_connections`?**
-- Google's unified API for both Bluetooth + Wi-Fi P2P
+**Historical note on `nearby_connections`**
+- It is Google's Nearby Connections API; it is not the Android Wi-Fi Direct API.
 - Simpler than managing two separate transports
 - Automatic device discovery + connection handling
 
@@ -155,7 +167,7 @@ SosGateway (Internet devices)
 
 ```
 🟢 Tap SOS button → Creates SOS message with real GPS
-🟢 Message broadcasts via Bluetooth + Wi-Fi Direct mesh
+🟡 Historical behavior claim: broadcasts via BLE + Nearby Connections (not verified on hardware)
 🟢 Nearby devices receive and auto-relay (hop count increments)
 🟢 Deduplication prevents infinite loops (cached in SosRepository)
 🟢 Internet-connected device shows alert popup

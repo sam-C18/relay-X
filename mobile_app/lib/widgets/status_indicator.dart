@@ -28,7 +28,7 @@ class StatusIndicator extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label.toUpperCase(),
-          style: const TextStyle(
+          style: TextStyle(
             color: AppTheme.textSecondary,
             fontSize: 10,
             letterSpacing: 1.5,
@@ -44,7 +44,10 @@ class StatusIndicator extends StatelessWidget {
             color: color,
             shape: BoxShape.circle,
             boxShadow: isActive
-                ? [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 6)]
+                ? [
+                    BoxShadow(
+                        color: color.withValues(alpha: 0.6), blurRadius: 6)
+                  ]
                 : null,
           ),
         ),

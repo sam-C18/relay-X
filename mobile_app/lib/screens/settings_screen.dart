@@ -1,14 +1,19 @@
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+import '../foundation/testing/debug_drill_controller.dart';
+import 'incoming_sos_feed_screen.dart';
+import 'sos_queue_screen.dart';
 import '../widgets/app_theme.dart';
 
-/// Settings screen — manage all permissions required by SignalLost.
+/// Settings screen — manage all permissions required by RelayX.
 ///
 /// Mesh transport permissions (any ONE is enough to send SOS):
-///   • Bluetooth   — BLE/Classic mesh relay between nearby devices
-///   • Wi-Fi Direct (P2P) — higher-range, higher-bandwidth relay channel
+///   • Bluetooth Low Energy (BLE) — relay transport
+///   • Google Nearby Connections — replaceable peer transport (not Wi-Fi Direct)
 ///                   Android: ACCESS_WIFI_STATE + CHANGE_WIFI_STATE
-///                            + ACCESS_FINE_LOCATION (required by Android for P2P discovery)
-///                   iOS:     MultipeerConnectivity framework (Wi-Fi + BT combined)
+///                            + location permission on older Android versions
+///                   iOS:     Platform support depends on Nearby Connections plugin
 ///
 /// Location permission (REQUIRED for SOS GPS payload):
 ///   • Android: ACCESS_FINE_LOCATION
@@ -18,7 +23,14 @@ import '../widgets/app_theme.dart';
 ///   • Android: FOREGROUND_SERVICE + RECEIVE_BOOT_COMPLETED
 ///   • iOS: Background Modes → bluetooth-central + location
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.drillController,
+    this.localKeyFingerprint,
+  });
+
+  final DebugDrillController? drillController;
+  final Future<String> Function()? localKeyFingerprint;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -30,6 +42,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _wifiDirectEnabled = false; // starts off — requires explicit grant
   bool _locationEnabled = true;
   bool _backgroundEnabled = false;
+  bool _isDrillRunning = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) _refreshPermissionStates();
+  }
+
+  Future<void> _refreshPermissionStates() async {
+    try {
+      final location = await Permission.location.status;
+      final bluetooth = await Permission.bluetoothScan.status;
+      final nearby = await Permission.nearbyWifiDevices.status;
+      if (!mounted) return;
+      setState(() {
+        _locationEnabled = location.isGranted;
+        _bluetoothEnabled = bluetooth.isGranted;
+        _wifiDirectEnabled = nearby.isGranted;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _enablePermission(Permission permission) async {
+    final status = await permission.request();
+    if (!mounted) return;
+    if (status.isPermanentlyDenied) {
+      await openAppSettings();
+      return;
+    }
+    await _refreshPermissionStates();
+  }
+
+  Future<void> _enableBluetooth() async {
+    await _enablePermission(Permission.bluetoothScan);
+    await _enablePermission(Permission.bluetoothConnect);
+    await _enablePermission(Permission.bluetoothAdvertise);
+  }
+
+  Future<void> _enableNearby() async {
+    await _enablePermission(Permission.nearbyWifiDevices);
+  }
+
+  Future<void> _enableLocation() async {
+    await _enablePermission(Permission.location);
+  }
 
   /// SOS can fire if at least one mesh transport + location are enabled
   bool get _canSendSos =>
@@ -62,39 +119,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildToggleCard(
                     icon: Icons.bluetooth_rounded,
                     title: 'Bluetooth',
-                    subtitle: 'BLE/Classic mesh relay — short range, low power',
+                    subtitle: 'BLE mesh transport — short range, low power',
                     badgeLabel: 'MESH',
                     value: _bluetoothEnabled,
                     onChanged: (v) => setState(() => _bluetoothEnabled = v),
                     actionLabel: _bluetoothEnabled ? null : 'ENABLE BLUETOOTH',
-                    onAction: _bluetoothEnabled
-                        ? null
-                        : () => setState(() => _bluetoothEnabled = true),
-                    permNote:
-                        'Android: BLUETOOTH_CONNECT + BLUETOOTH_SCAN\n'
+                    onAction: _bluetoothEnabled ? null : _enableBluetooth,
+                    permNote: 'Android: BLUETOOTH_CONNECT + BLUETOOTH_SCAN\n'
                         'iOS: NSBluetoothAlwaysUsageDescription',
                   ),
                   const SizedBox(height: 10),
 
-                  // Wi-Fi Direct card
+                  // Nearby Connections card
                   _buildToggleCard(
                     icon: Icons.wifi_tethering_rounded,
-                    title: 'Wi-Fi Direct (P2P)',
+                    title: 'Nearby Connections',
                     subtitle:
-                        'Device-to-device WiFi — longer range, higher speed',
-                    badgeLabel: 'P2P',
+                        'Google peer-to-peer transport over available radios',
+                    badgeLabel: 'NEARBY',
                     badgeColor: AppTheme.wifiBlue,
                     value: _wifiDirectEnabled,
                     onChanged: (v) => setState(() => _wifiDirectEnabled = v),
                     actionLabel:
                         _wifiDirectEnabled ? null : 'ENABLE WI-FI DIRECT',
-                    onAction: _wifiDirectEnabled
-                        ? null
-                        : () => setState(() => _wifiDirectEnabled = true),
-                    permNote:
-                        'Android: ACCESS_WIFI_STATE + CHANGE_WIFI_STATE\n'
-                        '+ ACCESS_FINE_LOCATION (required for P2P discovery)\n'
-                        'iOS: MultipeerConnectivity (Wi-Fi + BT combined)',
+                    onAction: _wifiDirectEnabled ? null : _enableNearby,
+                    permNote: 'Android: Nearby Wi-Fi / Bluetooth permissions\n'
+                        '+ location permission on older Android versions',
                     highlightColor: AppTheme.wifiBlue,
                   ),
 
@@ -121,11 +171,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: (v) => setState(() => _locationEnabled = v),
                     actionLabel:
                         _locationEnabled ? null : 'GRANT LOCATION ACCESS',
-                    onAction: _locationEnabled
-                        ? null
-                        : () => setState(() => _locationEnabled = true),
-                    permNote:
-                        'Android: ACCESS_FINE_LOCATION\n'
+                    onAction: _locationEnabled ? null : _enableLocation,
+                    permNote: 'Android: ACCESS_FINE_LOCATION\n'
                         'iOS: NSLocationWhenInUseUsageDescription',
                   ),
 
@@ -151,12 +198,120 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   const SizedBox(height: 24),
 
+                  _buildSectionLabel('APPEARANCE'),
+                  const SizedBox(height: 10),
+                  ValueListenableBuilder<RelayxThemeMode>(
+                    valueListenable: AppTheme.displayTheme,
+                    builder: (context, mode, _) =>
+                        SegmentedButton<RelayxThemeMode>(
+                      segments: const [
+                        ButtonSegment<RelayxThemeMode>(
+                          value: RelayxThemeMode.system,
+                          icon: Icon(Icons.phone_android_outlined),
+                          label: Text('System'),
+                        ),
+                        ButtonSegment<RelayxThemeMode>(
+                          value: RelayxThemeMode.light,
+                          icon: Icon(Icons.light_mode_outlined),
+                          label: Text('Light'),
+                        ),
+                        ButtonSegment<RelayxThemeMode>(
+                          value: RelayxThemeMode.dark,
+                          icon: Icon(Icons.dark_mode_outlined),
+                          label: Text('Dark'),
+                        ),
+                      ],
+                      selected: {mode},
+                      onSelectionChanged: (selection) {
+                        AppTheme.setDisplayTheme(selection.first);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppTheme.showGrid,
+                    builder: (context, gridVisible, _) => SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      minVerticalPadding: 10,
+                      title: const Text('Subtle Grid Background'),
+                      value: gridVisible,
+                      onChanged: AppTheme.setGridVisible,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ValueListenableBuilder<RelayxCardDensity>(
+                    valueListenable: AppTheme.cardDensity,
+                    builder: (context, density, _) =>
+                        SegmentedButton<RelayxCardDensity>(
+                      segments: const [
+                        ButtonSegment<RelayxCardDensity>(
+                          value: RelayxCardDensity.compact,
+                          label: Text('Compact'),
+                        ),
+                        ButtonSegment<RelayxCardDensity>(
+                          value: RelayxCardDensity.comfortable,
+                          label: Text('Comfortable'),
+                        ),
+                      ],
+                      selected: {density},
+                      onSelectionChanged: (selection) {
+                        AppTheme.setCardDensity(selection.first);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _buildSectionNote('ACCENT COLOR'),
+                  const SizedBox(height: 8),
+                  ValueListenableBuilder<RelayxAccent>(
+                    valueListenable: AppTheme.selectedAccent,
+                    builder: (context, selected, _) => Row(
+                      children: [
+                        for (final accent in const [
+                          RelayxAccent.crimson,
+                          RelayxAccent.amber,
+                          RelayxAccent.slate,
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 14),
+                            child: Tooltip(
+                              message: accent.name,
+                              child: InkWell(
+                                onTap: () => AppTheme.setAccent(accent),
+                                customBorder: const CircleBorder(),
+                                child: Semantics(
+                                  button: true,
+                                  selected: selected == accent,
+                                  label: '${accent.name} accent',
+                                  child: Container(
+                                    width: 34,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: AppTheme.accentColorFor(accent),
+                                      border: Border.all(
+                                        color: selected == accent
+                                            ? AppTheme.textPrimary
+                                            : AppTheme.borderColor,
+                                        width: selected == accent ? 3 : 1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
                   // ── About ──────────────────────────────────────────────
                   _buildSectionLabel('ABOUT'),
                   const SizedBox(height: 10),
                   _buildInfoCard(
                     icon: Icons.info_outline_rounded,
-                    title: 'SignalLost v1.0.0',
+                    title: 'RelayX v1.0.0',
                     subtitle: 'Emergency mesh SOS — no internet required',
                   ),
                   _buildInfoCard(
@@ -169,8 +324,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.hub_rounded,
                     title: 'Dual Mesh Protocol',
                     subtitle:
-                        'Bluetooth + Wi-Fi P2P work in parallel for maximum reach.',
+                        'BLE and Nearby Connections are separate replaceable adapters.',
                   ),
+
+                  _buildDeviceIdentityCard(),
+
+                  if (kDebugMode && widget.drillController != null) ...[
+                    const SizedBox(height: 14),
+                    _buildSectionLabel('DRILL MODE'),
+                    const SizedBox(height: 6),
+                    _buildSectionNote(
+                      'Debug only. Uses a bundled fixture with synthetic 0.0, 0.0 coordinates and in-memory radio fakes. No GPS or live radio is used.',
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _isDrillRunning
+                            ? null
+                            : () => _runDrill(incoming: true),
+                        icon: const Icon(Icons.call_received_rounded),
+                        label: const Text('Simulate Incoming Test SOS'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _isDrillRunning
+                            ? null
+                            : () => _runDrill(incoming: false),
+                        icon: const Icon(Icons.north_east_rounded),
+                        label: const Text('Simulate Outbound Test SOS'),
+                      ),
+                    ),
+                  ],
 
                   const SizedBox(height: 20),
                   _buildStatusSummary(),
@@ -184,11 +371,109 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildDeviceIdentityCard() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceCard,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.borderColor),
+      ),
+      child: ListTile(
+        leading: Icon(Icons.fingerprint_rounded, color: AppTheme.textSecondary),
+        title: const Text('Device Identity'),
+        subtitle: const Text('View local Ed25519 public-key fingerprint'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: _showDeviceIdentity,
+      ),
+    );
+  }
+
+  Future<void> _showDeviceIdentity() async {
+    final fingerprintFuture = widget.localKeyFingerprint?.call();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Device Identity'),
+        content: fingerprintFuture == null
+            ? const Text('Local key fingerprint is unavailable.')
+            : FutureBuilder<String>(
+                future: fingerprintFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const SizedBox(
+                      height: 48,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (snapshot.hasError || !snapshot.hasData) {
+                    return const Text('Local key fingerprint is unavailable.');
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('SHA-256 of the public Ed25519 key'),
+                      const SizedBox(height: 10),
+                      SelectableText(
+                        snapshot.data!,
+                        style: const TextStyle(fontFamily: 'monospace'),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text('Private key material is never displayed.'),
+                    ],
+                  );
+                },
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runDrill({required bool incoming}) async {
+    final controller = widget.drillController;
+    if (controller == null) return;
+    setState(() => _isDrillRunning = true);
+    try {
+      if (incoming) {
+        await controller.simulateIncoming();
+      } else {
+        await controller.simulateOutbound();
+      }
+      if (!mounted) return;
+      setState(() => _isDrillRunning = false);
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => incoming
+              ? IncomingSosFeedScreen(
+                  outbox: controller.outbox,
+                  localOriginId: controller.localOriginId,
+                )
+              : SosQueueScreen(
+                  outbox: controller.outbox,
+                  localOriginId: controller.localOriginId,
+                ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isDrillRunning = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The local SOS drill could not run.')),
+      );
+    }
+  }
+
   // ── Back header ────────────────────────────────────────────────────────────
   Widget _buildHeader(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: AppTheme.borderColor)),
       ),
       child: Row(
@@ -203,7 +488,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppTheme.borderColor),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 color: AppTheme.textSecondary,
                 size: 16,
@@ -211,7 +496,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(width: 14),
-          const Text(
+          Text(
             'SETTINGS',
             style: TextStyle(
               color: AppTheme.textPrimary,
@@ -228,7 +513,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildSectionLabel(String label) {
     return Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         color: AppTheme.textMuted,
         fontSize: 10,
         letterSpacing: 3,
@@ -240,7 +525,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildSectionNote(String text) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         color: AppTheme.textMuted,
         fontSize: 11,
         letterSpacing: 0.3,
@@ -273,7 +558,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         border: Border.all(
           color: value
               ? AppTheme.borderColor
-              : AppTheme.sosRed.withValues(alpha:0.3),
+              : AppTheme.sosRed.withValues(alpha: 0.3),
         ),
       ),
       child: Column(
@@ -297,19 +582,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppTheme.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         if (badgeLabel != null) ...[
-                          const SizedBox(width: 8),
-                          _buildBadge(
-                            badgeLabel,
-                            badgeColor ?? AppTheme.successGreen,
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: _buildBadge(
+                                badgeLabel,
+                                badgeColor ?? AppTheme.successGreen,
+                              ),
+                            ),
                           ),
                         ],
                       ],
@@ -317,7 +612,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppTheme.textSecondary,
                         fontSize: 11,
                       ),
@@ -348,7 +643,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               child: Text(
                 permNote,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppTheme.textMuted,
                   fontSize: 10,
                   letterSpacing: 0.3,
@@ -427,13 +722,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.hub_rounded,
-              color: AppTheme.successGreen, size: 16),
+          Icon(Icons.hub_rounded, color: AppTheme.successGreen, size: 16),
           const SizedBox(width: 10),
           Expanded(
             child: RichText(
-              text: const TextSpan(
-                style: TextStyle(fontSize: 11),
+              text: TextSpan(
+                style: const TextStyle(fontSize: 11),
                 children: [
                   TextSpan(
                     text: 'DUAL MESH ACTIVE ',
@@ -445,8 +739,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   TextSpan(
                     text:
-                        '— BT + Wi-Fi P2P running in parallel. '
-                        'Maximum relay range and redundancy.',
+                        '— BLE and Nearby Connections transports are available. '
+                        'Radio behavior requires physical-device testing.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 ],
@@ -481,14 +775,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     )),
                 const SizedBox(height: 2),
                 Text(subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 11,
                     )),
@@ -511,7 +805,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       color = AppTheme.successGreen;
       icon = Icons.check_circle_outline_rounded;
     } else if (_canSendSos) {
-      message = 'SOS ready. Enable Wi-Fi Direct for dual mesh coverage.';
+      message = 'SOS ready. Enable Nearby Connections for another transport.';
       color = AppTheme.warningOrange;
       icon = Icons.info_outline_rounded;
     } else {

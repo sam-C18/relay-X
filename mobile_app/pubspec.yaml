@@ -13,15 +13,19 @@ dependencies:
 
   geolocator: ^10.0.0
   permission_handler: ^12.0.1
-  flutter_bluetooth_serial: ^0.4.0   # Bluetooth mesh
-
   # Mesh networking & internet gateway:
-  nearby_connections: ^4.0.0         # Google Nearby (BT + Wi-Fi P2P unified)
+  nearby_connections: ^4.0.0         # Google Nearby Connections (not Wi-Fi Direct)
   flutter_reactive_ble: ^5.4.1        # BLE scanning/advertising fallback
   connectivity_plus: ^6.0.0           # Internet availability detection
   http: ^1.1.0                        # HTTP POST to backend
   device_info_plus: ^10.0.0           # Device ID (brand + model)
   uuid: ^4.0.0                        # Unique ID generation
+  shared_preferences: '>=2.5.5 <2.5.6' # App-private installation identity storage
+  path: ^1.9.1
+  sqflite: ^2.4.2
+  sqflite_common: ^2.5.5
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.4
 
   # Android — add to AndroidManifest.xml:
   #   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
@@ -31,12 +35,15 @@ dependencies:
   #       android:usesPermissionFlags="neverForLocation"/>  <!-- API 33+ -->
   #
   # iOS — add to Info.plist:
-  #   NSLocalNetworkUsageDescription — for MultipeerConnectivity (Wi-Fi P2P)
+  #   NSLocalNetworkUsageDescription — if required by the selected iOS adapter
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.0
+  sqflite_common_ffi: ^2.3.6
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fixtures/sos-message-v1-active.json

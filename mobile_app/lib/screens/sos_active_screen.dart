@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/sos_message.dart';
+import '../foundation/contracts/sos_protocol.dart';
+import '../foundation/application/local_sos_envelope_factory.dart';
 import '../services/sos_service.dart';
 import '../widgets/app_theme.dart';
 
@@ -7,10 +9,14 @@ import '../widgets/app_theme.dart';
 /// Displays live message ID, GPS coordinates, and relay status.
 class SosActiveScreen extends StatefulWidget {
   final SosMessage? message;
+  final SosEnvelope? protocolEnvelope;
+  final Future<void> Function(ConfirmedSosMessage)? onConfirmedSos;
 
   const SosActiveScreen({
     super.key,
     this.message,
+    this.protocolEnvelope,
+    this.onConfirmedSos,
   });
 
   @override
@@ -64,12 +70,17 @@ class _SosActiveScreenState extends State<SosActiveScreen>
       if (!mounted) return;
       setState(() => _isLoading = false);
 
-      // Broadcast SOS via mesh networking
-      await _sosService.broadcastSos(message);
-
-      // Listen for incoming relay messages from other devices
-      if (!mounted) return;
-      _subscribeToRelayMessages();
+      final envelope = widget.protocolEnvelope;
+      final activateV1 = widget.onConfirmedSos;
+      if (envelope != null && activateV1 != null) {
+        await activateV1(ConfirmedSosMessage(
+          legacyMessage: message,
+          envelope: envelope,
+        ));
+      } else {
+        // Legacy route remains operational for callers outside v1 composition.
+        await _sosService.broadcastSos(message);
+      }
 
       // Optional: keep relay simulation for UI feedback animation
       _sosService.startRelaySimulation(_message, (updated) {
@@ -83,41 +94,6 @@ class _SosActiveScreenState extends State<SosActiveScreen>
         });
       }
     }
-  }
-
-  /// Subscribe to incoming relay messages from other devices
-  void _subscribeToRelayMessages() {
-    // Listen to WiFi Direct messages
-    _sosService.wifiDirectManager.incomingMessages.listen(
-      (incomingMessage) {
-        print('[SosActiveScreen] Received relay: ${incomingMessage.messageId}');
-        // Relay the message (will check dedup cache)
-        _sosService.broadcastSosRelay(incomingMessage, (relayedMessage) {
-          if (relayedMessage != null && mounted) {
-            setState(() => _message = relayedMessage);
-          }
-        });
-      },
-      onError: (err) {
-        print('[SosActiveScreen] WiFi Direct listen error: $err');
-      },
-    );
-
-    // Listen to BLE messages
-    _sosService.bleManager.incomingMessages.listen(
-      (incomingMessage) {
-        print('[SosActiveScreen] Received BLE relay: ${incomingMessage.messageId}');
-        // Relay the message (will check dedup cache)
-        _sosService.broadcastSosRelay(incomingMessage, (relayedMessage) {
-          if (relayedMessage != null && mounted) {
-            setState(() => _message = relayedMessage);
-          }
-        });
-      },
-      onError: (err) {
-        print('[SosActiveScreen] BLE listen error: $err');
-      },
-    );
   }
 
   /// Create the SOS message with real GPS coordinates
@@ -146,7 +122,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
   void dispose() {
     _ringController.dispose();
     _flashController.dispose();
-    _sosService.dispose();
+    _sosService.dispose(disposeTransports: widget.onConfirmedSos == null);
     super.dispose();
   }
 
@@ -176,7 +152,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 20),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: AppTheme.borderColor),
         ),
@@ -196,7 +172,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'EMERGENCY BROADCAST ACTIVE',
             style: TextStyle(
               color: AppTheme.textMuted,
@@ -230,7 +206,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
                     width: 2,
                   ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.location_disabled_rounded,
                   color: AppTheme.warningOrange,
                   size: 40,
@@ -250,7 +226,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
               Text(
                 _errorMessage ?? '',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
                   letterSpacing: 0.5,
@@ -261,7 +237,8 @@ class _SosActiveScreenState extends State<SosActiveScreen>
               GestureDetector(
                 onTap: () => Navigator.pop(context),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   decoration: BoxDecoration(
                     color: AppTheme.sosRed,
                     borderRadius: BorderRadius.circular(10),
@@ -323,7 +300,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'ACQUIRING GPS...',
               style: TextStyle(
                 color: AppTheme.textMuted,
@@ -391,7 +368,8 @@ class _SosActiveScreenState extends State<SosActiveScreen>
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: AppTheme.sosRed.withValues(alpha: (1 - phase) * 0.5),
+                        color: AppTheme.sosRed
+                            .withValues(alpha: (1 - phase) * 0.5),
                         width: 1.5,
                       ),
                     ),
@@ -460,7 +438,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textMuted,
                     fontSize: 9,
                     letterSpacing: 2,
@@ -470,7 +448,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
                 const SizedBox(height: 3),
                 Text(
                   value,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textPrimary,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -481,7 +459,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
                   const SizedBox(height: 2),
                   Text(
                     subValue,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textMuted,
                       fontSize: 10,
                       letterSpacing: 0.5,
@@ -529,7 +507,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'RELAY STATUS',
                   style: TextStyle(
                     color: AppTheme.textMuted,
@@ -553,7 +531,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
           ),
           // Loading spinner while waiting for first relay
           if (!hasRelays)
-            const SizedBox(
+            SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(
@@ -602,7 +580,7 @@ class _SosActiveScreenState extends State<SosActiveScreen>
           ),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppTheme.textSecondary,
-            side: const BorderSide(color: AppTheme.borderColor, width: 1.5),
+            side: BorderSide(color: AppTheme.borderColor, width: 1.5),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),

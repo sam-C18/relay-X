@@ -1,6 +1,8 @@
+import '../foundation/contracts/sos_repository_contract.dart';
+
 /// Singleton repository for SOS message deduplication and relay chain tracking.
 /// Prevents infinite loops in mesh networking by caching message IDs.
-class SosRepository {
+class SosRepository implements SosRepositoryContract {
   static final SosRepository _instance = SosRepository._internal();
 
   factory SosRepository() {
@@ -19,24 +21,36 @@ class SosRepository {
   static const Duration _cacheTtl = Duration(hours: 3);
 
   /// Check if a message ID has already been seen (duplicate check)
+  @override
+  bool claimIfNew(String messageId, String? originDeviceId) {
+    if (isDuplicate(messageId)) return false;
+    cacheMessage(messageId, originDeviceId);
+    return true;
+  }
+
+  /// Check if a message ID has already been seen (duplicate check)
+  @override
   bool isDuplicate(String messageId) {
     _cleanExpiredEntries();
     return _messageCache.containsKey(messageId);
   }
 
   /// Cache a new message ID with timestamp
+  @override
   void cacheMessage(String messageId, String? originDeviceId) {
     _messageCache[messageId] = DateTime.now();
     _relayChains[messageId] = originDeviceId != null ? [originDeviceId] : [];
   }
 
   /// Get the current relay chain length (hop count) for a message
+  @override
   int getRelayChainLength(String messageId) {
     _cleanExpiredEntries();
     return _relayChains[messageId]?.length ?? 0;
   }
 
   /// Add a device to the relay chain (increments hop count)
+  @override
   void addToRelayChain(String messageId, String deviceId) {
     _relayChains[messageId] ??= [];
     if (!_relayChains[messageId]!.contains(deviceId)) {
@@ -48,10 +62,12 @@ class SosRepository {
   bool canRelay(String messageId) {
     _cleanExpiredEntries();
     final hopCount = getRelayChainLength(messageId);
-    return hopCount < 10; // Max 10 hops to prevent propagation beyond reasonable scale
+    return hopCount <
+        10; // Max 10 hops to prevent propagation beyond reasonable scale
   }
 
   /// Get the relay chain path for debugging/display
+  @override
   List<String> getRelayChain(String messageId) {
     return _relayChains[messageId] ?? [];
   }
@@ -70,6 +86,7 @@ class SosRepository {
   }
 
   /// Clear all cache (useful for testing or app reset)
+  @override
   void clearAll() {
     _messageCache.clear();
     _relayChains.clear();

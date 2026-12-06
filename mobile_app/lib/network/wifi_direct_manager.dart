@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:nearby_connections/nearby_connections.dart';
 import '../models/sos_message.dart';
+import 'raw_transport_frame.dart';
 
-/// Manages Wi-Fi Direct (P2P) mesh networking using Google Nearby Connections API.
-/// Provides unified Bluetooth + Wi-Fi P2P broadcasting via the Nearby API.
+/// Manages Google Nearby Connections for peer discovery and payload exchange.
+/// The filename/class name is retained for compatibility with existing callers;
+/// this implementation is not a native Wi-Fi Direct API.
 class WifiDirectManager {
   static final WifiDirectManager _instance = WifiDirectManager._internal();
 
@@ -17,13 +20,16 @@ class WifiDirectManager {
   final Nearby _nearby = Nearby();
   final StreamController<SosMessage> _incomingMessagesController =
       StreamController<SosMessage>.broadcast();
+  final StreamController<RawTransportFrame> _receivedFramesController =
+      StreamController<RawTransportFrame>.broadcast();
 
-  List<String> _connectedDeviceIds = [];
+  final List<String> _connectedDeviceIds = [];
   bool _isAdvertising = false;
   bool _isDiscovering = false;
 
   /// Stream of incoming SOS messages from other devices
   Stream<SosMessage> get incomingMessages => _incomingMessagesController.stream;
+  Stream<RawTransportFrame> get receivedFrames => _receivedFramesController.stream;
 
   /// List of currently connected nearby devices
   List<String> get connectedDeviceIds => _connectedDeviceIds;
@@ -96,29 +102,31 @@ class WifiDirectManager {
   /// Broadcast a SOS message to all connected devices
   Future<bool> broadcastMessage(SosMessage message) async {
     try {
-      final jsonString = jsonEncode(message.toJson());
-      final bytes = utf8.encode(jsonString);
-
-      for (final deviceId in _connectedDeviceIds) {
-        try {
-          await _nearby.sendBytesPayload(
-            deviceId,
-            bytes,
-          );
-        } catch (e) {
-          print('[WifiDirect] Failed to send to $deviceId: $e');
-        }
-      }
-
-      if (_connectedDeviceIds.isNotEmpty) {
-        print('[WifiDirect] Broadcasted SOS to ${_connectedDeviceIds.length} device(s)');
-        return true;
-      }
-      return false;
+      return broadcastPayload(Uint8List.fromList(utf8.encode(jsonEncode(message.toJson()))));
     } catch (e) {
       print('[WifiDirect] Broadcast failed: $e');
       return false;
     }
+  }
+
+  /// Sends an opaque transport frame without interpreting its protocol.
+  Future<bool> sendPayloadToPeer(String endpointId, Uint8List payload) async {
+    try {
+      await _nearby.sendBytesPayload(endpointId, payload);
+      return true;
+    } catch (e) {
+      print('[Nearby] Failed to send to $endpointId: $e');
+      return false;
+    }
+  }
+
+  /// Sends an opaque transport frame to every currently connected endpoint.
+  Future<bool> broadcastPayload(Uint8List payload) async {
+    var sent = false;
+    for (final endpointId in List<String>.from(_connectedDeviceIds)) {
+      sent = await sendPayloadToPeer(endpointId, payload) || sent;
+    }
+    return sent;
   }
 
   // Get device name for requests
@@ -138,7 +146,6 @@ class WifiDirectManager {
         _connectedDeviceIds.add(endpointId);
       }
       print('[WifiDirect] Connected to: $endpointId (total: ${_connectedDeviceIds.length})');
-      _listenForMessages(endpointId);
     } else {
       _connectedDeviceIds.remove(endpointId);
       print('[WifiDirect] Connection failed with: $endpointId');
@@ -172,21 +179,12 @@ class WifiDirectManager {
     }
   }
 
-  void _listenForMessages(String endpointId) {
-    try {
-      _nearby.acceptConnection(
-        endpointId,
-        onPayLoadRecieved: _handlePayloadReceived,
-      );
-    } catch (e) {
-      print('[WifiDirect] Failed to set message listener: $e');
-    }
-  }
-
   void _handlePayloadReceived(String endpointId, Payload payload) {
     try {
       if (payload.type == PayloadType.BYTES) {
-        final jsonString = utf8.decode(payload.bytes!);
+        final bytes = Uint8List.fromList(payload.bytes!);
+        _receivedFramesController.add(RawTransportFrame(peerId: endpointId, payload: bytes));
+        final jsonString = utf8.decode(bytes);
         final json = jsonDecode(jsonString) as Map<String, dynamic>;
         final message = SosMessage.fromJson(json);
 
@@ -237,6 +235,7 @@ class WifiDirectManager {
   /// Cleanup resources
   Future<void> dispose() async {
     await disconnect();
-    _incomingMessagesController.close();
+    await _incomingMessagesController.close();
+    await _receivedFramesController.close();
   }
 }

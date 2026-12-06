@@ -1,51 +1,158 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Centralized design tokens for SignalLost.
+enum RelayxThemeMode { system, dark, light }
+
+enum RelayxAccent { crimson, amber, slate, blue, green }
+
+enum RelayxCardDensity { compact, comfortable }
+
+/// Centralized design tokens for RelayX.
 /// Update here to propagate changes across the entire app.
 class AppTheme {
   AppTheme._();
 
+  static final ValueNotifier<RelayxThemeMode> displayTheme =
+      ValueNotifier(RelayxThemeMode.dark);
+  static final ValueNotifier<RelayxAccent> selectedAccent =
+      ValueNotifier(RelayxAccent.crimson);
+  static final ValueNotifier<bool> showGrid = ValueNotifier(true);
+  static final ValueNotifier<RelayxCardDensity> cardDensity =
+      ValueNotifier(RelayxCardDensity.comfortable);
+
+  static bool get isLightForView => _isLight;
+
+  static bool get _isLight {
+    if (displayTheme.value == RelayxThemeMode.light) return true;
+    if (displayTheme.value == RelayxThemeMode.dark) return false;
+    return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.light;
+  }
+
+  static Future<void> loadPreferences() async {
+    final preferences = await SharedPreferences.getInstance();
+    final themeName = preferences.getString('relayx.ui.theme');
+    final accentName = preferences.getString('relayx.ui.accent');
+    showGrid.value = preferences.getBool('relayx.ui.grid') ?? true;
+    final densityName = preferences.getString('relayx.ui.density');
+    cardDensity.value = RelayxCardDensity.values.firstWhere(
+      (density) => density.name == densityName,
+      orElse: () => RelayxCardDensity.comfortable,
+    );
+    displayTheme.value = RelayxThemeMode.values.firstWhere(
+      (mode) => mode.name == themeName,
+      orElse: () => RelayxThemeMode.dark,
+    );
+    selectedAccent.value = RelayxAccent.values.firstWhere(
+      (accent) => accent.name == accentName,
+      orElse: () => RelayxAccent.crimson,
+    );
+  }
+
+  static Future<void> setDisplayTheme(RelayxThemeMode value) async {
+    displayTheme.value = value;
+    try {
+      await (await SharedPreferences.getInstance())
+          .setString('relayx.ui.theme', value.name);
+    } catch (_) {
+      // Theme selection remains usable when persistent preferences are absent.
+    }
+  }
+
+  static Future<void> setAccent(RelayxAccent value) async {
+    selectedAccent.value = value;
+    try {
+      await (await SharedPreferences.getInstance())
+          .setString('relayx.ui.accent', value.name);
+    } catch (_) {
+      // Theme selection remains usable when persistent preferences are absent.
+    }
+  }
+
+  static Color accentColorFor(RelayxAccent value) => switch (value) {
+        RelayxAccent.crimson => const Color(0xFFC92A2A),
+        RelayxAccent.amber => const Color(0xFFB45309),
+        RelayxAccent.slate => const Color(0xFF64748B),
+        RelayxAccent.blue => const Color(0xFF2778B8),
+        RelayxAccent.green => const Color(0xFF47866A),
+      };
+
+  static Future<void> setGridVisible(bool value) async {
+    showGrid.value = value;
+    try {
+      await (await SharedPreferences.getInstance())
+          .setBool('relayx.ui.grid', value);
+    } catch (_) {}
+  }
+
+  static Future<void> setCardDensity(RelayxCardDensity value) async {
+    cardDensity.value = value;
+    try {
+      await (await SharedPreferences.getInstance())
+          .setString('relayx.ui.density', value.name);
+    } catch (_) {}
+  }
+
   // ─── Brand Colors ──────────────────────────────────────────────────────────
-  static const Color sosRed = Color(0xFFFF3B30);
+  static const Color sosRed = Color(0xFFC92A2A);
   static const Color sosRedDim = Color(0xFF7A1A15);
-  static const Color backgroundDark = Color(0xFF0A0A0C);
-  static const Color surfaceDark = Color(0xFF141418);
-  static const Color surfaceCard = Color(0xFF1C1C22);
-  static const Color borderColor = Color(0xFF2A2A32);
-  static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFF8E8E9A);
-  static const Color textMuted = Color(0xFF4A4A56);
-  static const Color successGreen = Color(0xFF30D158);
-  static const Color wifiBlue = Color(0xFF0A84FF);    // Wi-Fi Direct indicator
-  static const Color warningOrange = Color(0xFFFF9500);
-  static const Color disabledGrey = Color(0xFF3A3A42);
+  static Color get backgroundDark =>
+      _isLight ? const Color(0xFFF7F7F3) : const Color(0xFF0A0A0C);
+  static Color get surfaceDark =>
+      _isLight ? const Color(0xFFF0F0EC) : const Color(0xFF141418);
+  static Color get surfaceCard =>
+      _isLight ? const Color(0xFFFFFEFA) : const Color(0xFF1C1C22);
+  static Color get borderColor =>
+      _isLight ? const Color(0xFFD8D8D1) : const Color(0xFF2A2A32);
+  static Color get textPrimary =>
+      _isLight ? const Color(0xFF202124) : const Color(0xFFFFFFFF);
+  static Color get textSecondary =>
+      _isLight ? const Color(0xFF55585B) : const Color(0xFF8E8E9A);
+  static Color get textMuted =>
+      _isLight ? const Color(0xFF777A7C) : const Color(0xFF777783);
+  static Color get successGreen =>
+      _isLight ? const Color(0xFF39764F) : const Color(0xFF55C878);
+  static Color get wifiBlue => accentColorFor(selectedAccent.value);
+  static Color get activePeer =>
+      _isLight ? const Color(0xFF15803D) : const Color(0xFF34D399);
+  static Color get pendingAmber =>
+      _isLight ? const Color(0xFFB45309) : const Color(0xFFFBBF24);
+  static Color get warningOrange =>
+      _isLight ? const Color(0xFF995A12) : const Color(0xFFFFB547);
+  static Color get disabledGrey =>
+      _isLight ? const Color(0xFF9A9B97) : const Color(0xFF3A3A42);
 
   // ─── Typography ────────────────────────────────────────────────────────────
   static const String fontFamily = 'Courier'; // Monospace = tactical feel
 
   // ─── Theme Data ────────────────────────────────────────────────────────────
-  static ThemeData get darkTheme {
+  static ThemeData get darkTheme => _buildTheme(Brightness.dark);
+  static ThemeData get lightTheme => _buildTheme(Brightness.light);
+
+  static ThemeData _buildTheme(Brightness brightness) {
+    final isLight = brightness == Brightness.light;
+    final primary = accentColorFor(selectedAccent.value);
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: brightness,
       scaffoldBackgroundColor: backgroundDark,
-      colorScheme: const ColorScheme.dark(
-        primary: sosRed,
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: primary,
+        onPrimary: Colors.white,
+        secondary: primary,
+        onSecondary: Colors.white,
+        error: sosRed,
+        onError: Colors.white,
         surface: surfaceDark,
         onSurface: textPrimary,
+        outline: borderColor,
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: backgroundDark,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: TextStyle(
-          color: textPrimary,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 4,
-        ),
-      ),
-      textTheme: const TextTheme(
+      ).copyWith(backgroundColor: backgroundDark),
+      textTheme: TextTheme(
         displayLarge: TextStyle(
           color: textPrimary,
           fontSize: 32,
@@ -67,6 +174,12 @@ class AppTheme {
           color: textMuted,
           fontSize: 11,
           letterSpacing: 1.5,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStatePropertyAll(primary),
+        trackColor: WidgetStatePropertyAll(
+          isLight ? const Color(0xFFD5D8D1) : const Color(0xFF34343A),
         ),
       ),
     );

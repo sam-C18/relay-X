@@ -1,6 +1,6 @@
 {
-    "name": "signallost",
-    "short_name": "signallost",
+    "name": "RelayX",
+    "short_name": "RelayX",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

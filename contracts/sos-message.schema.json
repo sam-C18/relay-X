@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://relayx.example/contracts/sos-message-1.0.schema.json",
+  "title": "RELAYX SOS Message",
+  "description": "Versioned logical SOS envelope. Transport framing and relay policy are defined separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "messageId", "originId", "createdAt", "expiresAt", "ttlSeconds", "hopCount", "hopLimit", "status", "location"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "messageId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Stable globally unique identifier used for deduplication across transports and gateways." },
+    "originId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Opaque authenticated origin identifier; must not be a hardware model or personal identifier." },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "ttlSeconds": { "type": "integer", "minimum": 0, "description": "Remaining lifetime at this hop. Receivers reject expired messages and must not increase this value." },
+    "hopCount": { "type": "integer", "minimum": 0 },
+    "hopLimit": { "type": "integer", "minimum": 0 },
+    "status": { "type": "string", "enum": ["active", "cancelled"] },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["latitude", "longitude", "accuracyMeters"],
+      "properties": {
+        "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+        "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+        "accuracyMeters": { "type": "number", "minimum": 0 },
+        "altitudeMeters": { "type": ["number", "null"] }
+      }
+    },
+    "authentication": {
+      "type": "object",
+      "description": "Optional Ed25519 origin authentication. The signature covers schemaVersion, messageId, originId, createdAt, expiresAt, hopLimit, status, and location. ttlSeconds and hopCount are relay-mutable and excluded.",
+      "additionalProperties": false,
+      "required": ["algorithm", "keyId", "signature"],
+      "properties": {
+        "algorithm": { "const": "Ed25519" },
+        "keyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "signature": { "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$" }
+      }
+    }
+  }
+}

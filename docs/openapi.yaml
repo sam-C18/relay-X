@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: RELAYX API
+  version: 1.0.0
+  description: SOS intake and active-message query API. SOS payload schema is in ../contracts/sos-message.schema.json.
+servers:
+  - url: http://127.0.0.1:8000
+paths:
+  /healthz:
+    get:
+      summary: Process health
+      responses:
+        '200':
+          description: API process is available
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string }
+  /api/v1/sos:
+    post:
+      summary: Submit SOS message idempotently
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../contracts/sos-message.schema.json
+      responses:
+        '201':
+          description: Message persisted; backendSyncStatus is delivered_to_backend
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SosMessageResponse' }
+        '200':
+          description: Duplicate messageId already persisted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SosMessageResponse' }
+        '410':
+          description: Message expired before intake
+        '422':
+          description: Invalid SOS envelope
+    get:
+      summary: List unexpired SOS messages for the dashboard
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: Active, unexpired SOS envelopes ordered newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: ../contracts/sos-message.schema.json }
+components:
+  schemas:
+    SosMessageResponse:
+      type: object
+      required: [messageId, backendSyncStatus, duplicate, acceptedAt]
+      properties:
+        messageId: { type: string }
+        backendSyncStatus:
+          type: string
+          enum: [pending, queued, syncing, duplicate, delivered_to_backend, failed, expired]
+        duplicate: { type: boolean }
+        acceptedAt: { type: string, format: date-time }

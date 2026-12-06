@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -17,6 +18,9 @@ class GpsService {
   /// Gets the current GPS position.
   /// Returns null if location is unavailable or permission denied.
   Future<Position?> getCurrentPosition() async {
+    if (kIsWeb) {
+      return null;
+    }
     try {
       // Check if location service is enabled
       final serviceEnabled = await isLocationServiceEnabled();
@@ -33,7 +37,7 @@ class GpsService {
       // Get current position with timeout
       final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 30),
+        timeLimit: Duration(seconds: kIsWeb ? 3 : 30),
       );
 
       return position;

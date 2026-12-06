@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "messageId": "relayx-test-0001",
+  "originId": "7aa5f73c-6b7d-4eb3-b0d5-0f911c55d122",
+  "createdAt": "2026-01-01T12:00:00Z",
+  "expiresAt": "2026-01-01T12:10:00Z",
+  "ttlSeconds": 600,
+  "hopCount": 0,
+  "hopLimit": 8,
+  "status": "active",
+  "location": {
+    "latitude": 0.0,
+    "longitude": 0.0,
+    "accuracyMeters": 0.0,
+    "altitudeMeters": null
+  }
+}
