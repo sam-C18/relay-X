@@ -1,0 +1,36 @@
+# Python environments, caches, and test output
+.venv/
+venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+
+# Flutter/Dart generated output (including nested platform build directories)
+**/.dart_tool/
+**/.flutter-plugins-dependencies
+**/.pub-cache/
+**/.pub/
+**/build/
+**/coverage/
+
+# JavaScript dependencies and build output
+**/node_modules/
+
+# Local environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
+**/key.properties
+**/*.keystore
+**/*.jks
+**/*.p12
+**/*.pfx
+
+# Local databases and temporary output
+*.db
+*.sqlite
+*.sqlite3
+*.tmp
+*.temp
+*.log

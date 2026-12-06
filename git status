@@ -1,0 +1,31 @@
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/api/routes.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/database/db.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/database/models.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/main.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/requirements.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/script.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/style.css', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile_app/IMPLEMENTATION_SUMMARY.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile_app/README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'mobile_app/lib/sos/sos_repository.dart', LF will be replaced by CRLF the next time Git touches it
+ .gitignore                                         |  5 [32m++++[m
+ README.md                                          | 29 [32m+++++++++++++++++++++[m
+ backend/api/routes.py                              |  5 [32m++++[m
+ backend/database/db.py                             |  5 [32m++++[m
+ backend/database/models.py                         |  6 [32m+++++[m
+ backend/main.py                                    |  5 [32m++++[m
+ backend/requirements.txt                           |  5 [32m++++[m
+ dashboard/index.html                               | 30 [32m++++++++++++++++++++++[m
+ dashboard/script.js                                |  2 [32m++[m
+ dashboard/style.css                                | 28 [32m++++++++++++++++++++[m
+ mobile_app/IMPLEMENTATION_SUMMARY.md               |  4 [32m++[m[31m-[m
+ mobile_app/README.md                               | 15 [32m+++++++++++[m
+ .../gradle/wrapper/gradle-wrapper.properties       |  3 [32m++[m[31m-[m
+ mobile_app/lib/main.dart                           |  7 [32m+++[m[31m--[m
+ mobile_app/lib/screens/home_screen.dart            |  4 [32m+[m[31m--[m
+ mobile_app/lib/sos/sos_repository.dart             | 21 [32m+++++++++++++[m[31m--[m
+ mobile_app/test/widget_test.dart                   | 12 [32m++++[m[31m-----[m
+ 17 files changed, 172 insertions(+), 14 deletions(-)
