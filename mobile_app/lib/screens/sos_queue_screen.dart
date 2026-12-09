@@ -132,7 +132,7 @@ class _SosQueueScreenState extends State<SosQueueScreen> {
         children: [
           Icon(Icons.warning_amber_rounded,
               color: AppTheme.warningOrange, size: 17),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Peer delivery or backend queueing does not mean emergency responders have been dispatched. Background backend upload is not active yet.',

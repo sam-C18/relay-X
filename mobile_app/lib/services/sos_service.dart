@@ -33,8 +33,7 @@ class SosService {
             .replaceAll(' ', '_')
             .toUpperCase();
       }
-    } catch (e) {
-      print('Failed to get device ID: $e');
+    } catch (_) {
     }
     return 'UNKNOWN_DEVICE';
   }
@@ -80,11 +79,8 @@ class SosService {
 
       // Broadcast via BLE fallback
       final bleResult = await bleManager.broadcastMessage(message);
-
-      print('[SosService] Broadcasted SOS ${message.messageId}: WiFi=$wfResult, BLE=$bleResult');
       return wfResult || bleResult;
     } catch (e) {
-      print('[SosService] Broadcast failed: $e');
       return false;
     }
   }

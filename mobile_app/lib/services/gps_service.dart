@@ -37,7 +37,7 @@ class GpsService {
       // Get current position with timeout
       final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: kIsWeb ? 3 : 30),
+        timeLimit: const Duration(seconds: kIsWeb ? 3 : 30),
       );
 
       return position;

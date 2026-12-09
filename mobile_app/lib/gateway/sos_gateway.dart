@@ -26,7 +26,6 @@ class SosGateway {
           result.contains(ConnectivityResult.ethernet);
       return hasConnection;
     } catch (e) {
-      print('[SosGateway] Internet check failed: $e');
       return false;
     }
   }
@@ -41,7 +40,6 @@ class SosGateway {
     String backendUrl, {
     int maxRetries = 3,
   }) async {
-    print('[SosGateway] Posting SOS ${message.messageId} to $backendUrl');
 
     for (int attempt = 0; attempt < maxRetries; attempt++) {
       try {
@@ -57,24 +55,16 @@ class SosGateway {
             .timeout(const Duration(seconds: 30));
 
         if (response.statusCode == 200 || response.statusCode == 201) {
-          print('[SosGateway] POST successful: ${message.messageId}');
           return true;
-        } else {
-          print(
-              '[SosGateway] POST failed with status ${response.statusCode}: ${response.body}');
         }
       } catch (e) {
         final waitTime = _exponentialBackoff(attempt);
-        print(
-            '[SosGateway] POST attempt $attempt failed: $e. Retrying in ${waitTime}ms...');
 
         if (attempt < maxRetries - 1) {
           await Future.delayed(Duration(milliseconds: waitTime));
         }
       }
     }
-
-    print('[SosGateway] All POST attempts failed for ${message.messageId}');
     return false;
   }
 

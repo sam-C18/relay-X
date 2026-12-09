@@ -91,7 +91,7 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
                     ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
                 'This feed shows unexpired records currently held in the backend-sync outbox. Acknowledged payloads are not retained here.',
                 textAlign: TextAlign.center,
@@ -153,7 +153,7 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
         children: [
           Icon(Icons.info_outline_rounded,
               color: AppTheme.warningOrange, size: 16),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Multi-hop forwarding is deferred in this build. An alert appearing here does not mean it was forwarded to another peer.',

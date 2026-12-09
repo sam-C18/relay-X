@@ -52,10 +52,8 @@ class WifiDirectManager {
         serviceId: serviceId,
       );
       _isAdvertising = true;
-      print('[WifiDirect] Advertising started: $deviceName');
       return true;
     } catch (e) {
-      print('[WifiDirect] Advertising start failed: $e');
       return false;
     }
   }
@@ -74,10 +72,8 @@ class WifiDirectManager {
         onEndpointLost: (endpointId) => _handleEndpointLost(endpointId ?? ''),
       );
       _isDiscovering = true;
-      print('[WifiDirect] Discovery started');
       return true;
     } catch (e) {
-      print('[WifiDirect] Discovery start failed: $e');
       return false;
     }
   }
@@ -94,7 +90,6 @@ class WifiDirectManager {
       );
       return true;
     } catch (e) {
-      print('[WifiDirect] Connection request failed: $e');
       return false;
     }
   }
@@ -104,7 +99,6 @@ class WifiDirectManager {
     try {
       return broadcastPayload(Uint8List.fromList(utf8.encode(jsonEncode(message.toJson()))));
     } catch (e) {
-      print('[WifiDirect] Broadcast failed: $e');
       return false;
     }
   }
@@ -115,7 +109,6 @@ class WifiDirectManager {
       await _nearby.sendBytesPayload(endpointId, payload);
       return true;
     } catch (e) {
-      print('[Nearby] Failed to send to $endpointId: $e');
       return false;
     }
   }
@@ -135,7 +128,6 @@ class WifiDirectManager {
   /// Handlers for Nearby Connections API callbacks
 
   void _handleConnectionInitiated(String endpointId, ConnectionInfo connectionInfo) {
-    print('[WifiDirect] Connection initiated from: ${connectionInfo.endpointName}');
     // Auto-accept connections for mesh relay
     _acceptConnection(endpointId);
   }
@@ -145,26 +137,21 @@ class WifiDirectManager {
       if (!_connectedDeviceIds.contains(endpointId)) {
         _connectedDeviceIds.add(endpointId);
       }
-      print('[WifiDirect] Connected to: $endpointId (total: ${_connectedDeviceIds.length})');
     } else {
       _connectedDeviceIds.remove(endpointId);
-      print('[WifiDirect] Connection failed with: $endpointId');
     }
   }
 
   void _handleDisconnected(String endpointId) {
     _connectedDeviceIds.remove(endpointId);
-    print('[WifiDirect] Disconnected from: $endpointId (remaining: ${_connectedDeviceIds.length})');
   }
 
   void _handleEndpointFound(String endpointId, String endpointName, String serviceId) {
-    print('[WifiDirect] Endpoint found: $endpointName ($endpointId)');
     // Automatically request connection to discovered endpoints
     requestConnection(endpointId);
   }
 
   void _handleEndpointLost(String endpointId) {
-    print('[WifiDirect] Endpoint lost: $endpointId');
     _connectedDeviceIds.remove(endpointId);
   }
 
@@ -174,8 +161,7 @@ class WifiDirectManager {
         endpointId,
         onPayLoadRecieved: _handlePayloadReceived,
       );
-    } catch (e) {
-      print('[WifiDirect] Failed to accept connection: $e');
+    } catch (_) {
     }
   }
 
@@ -187,12 +173,9 @@ class WifiDirectManager {
         final jsonString = utf8.decode(bytes);
         final json = jsonDecode(jsonString) as Map<String, dynamic>;
         final message = SosMessage.fromJson(json);
-
-        print('[WifiDirect] Received SOS: ${message.messageId} (relay count: ${message.relayCount})');
         _incomingMessagesController.add(message);
       }
-    } catch (e) {
-      print('[WifiDirect] Failed to parse message: $e');
+    } catch (_) {
     }
   }
 
@@ -201,9 +184,7 @@ class WifiDirectManager {
     try {
       await _nearby.stopAdvertising();
       _isAdvertising = false;
-      print('[WifiDirect] Advertising stopped');
-    } catch (e) {
-      print('[WifiDirect] Failed to stop advertising: $e');
+    } catch (_) {
     }
   }
 
@@ -211,9 +192,7 @@ class WifiDirectManager {
     try {
       await _nearby.stopDiscovery();
       _isDiscovering = false;
-      print('[WifiDirect] Discovery stopped');
-    } catch (e) {
-      print('[WifiDirect] Failed to stop discovery: $e');
+    } catch (_) {
     }
   }
 
@@ -226,9 +205,7 @@ class WifiDirectManager {
       _connectedDeviceIds.clear();
       await stopAdvertising();
       await stopDiscovery();
-      print('[WifiDirect] All disconnected and stopped');
-    } catch (e) {
-      print('[WifiDirect] Disconnect failed: $e');
+    } catch (_) {
     }
   }
 

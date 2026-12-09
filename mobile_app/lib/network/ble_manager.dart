@@ -57,19 +57,15 @@ class BleManager {
         (device) {
           if (!_nearbyDevices.any((d) => d.id == device.id)) {
             _nearbyDevices.add(device);
-            print('[BLE] Device found: ${device.name} (${device.id})');
           }
         },
-        onError: (err) {
-          print('[BLE] Scanning error: $err');
+        onError: (_) {
         },
       );
 
       _isScanning = true;
-      print('[BLE] Scanning started');
       return true;
     } catch (e) {
-      print('[BLE] Scanning start failed: $e');
       return false;
     }
   }
@@ -80,10 +76,8 @@ class BleManager {
       await _scanSubscription?.cancel();
       _scanSubscription = null;
       _isScanning = false;
-      print('[BLE] Scanning stopped');
       return true;
     } catch (e) {
-      print('[BLE] Scanning stop failed: $e');
       return false;
     }
   }
@@ -101,7 +95,6 @@ class BleManager {
         (connectionState) {
           if (connectionState.connectionState == DeviceConnectionState.connected) {
             _connectedDeviceIds.add(device.id);
-            print('[BLE] Connected to: ${device.name}');
             _subscribeToCharacteristic(device.id);
           } else if (connectionState.connectionState ==
               DeviceConnectionState.disconnected) {
@@ -111,7 +104,6 @@ class BleManager {
         },
         onError: (err) {
           _cancelDeviceSubscriptions(device.id);
-          print('[BLE] Connection error: $err');
         },
         onDone: () {
           _connectionSubscriptions.remove(device.id);
@@ -124,7 +116,6 @@ class BleManager {
       return true;
     } catch (e) {
       _cancelDeviceSubscriptions(device.id);
-      print('[BLE] Connection attempt failed: $e');
       return false;
     }
   }
@@ -149,22 +140,18 @@ class BleManager {
             final jsonString = utf8.decode(bytes);
             final json = jsonDecode(jsonString) as Map<String, dynamic>;
             final message = SosMessage.fromJson(json);
-            print('[BLE] Received SOS: ${message.messageId}');
             _incomingMessagesController.add(message);
-          } catch (e) {
-            print('[BLE] Failed to parse message: $e');
+          } catch (_) {
           }
         },
         onError: (err) {
           _characteristicSubscriptions.remove(deviceId);
-          print('[BLE] Subscription error: $err');
         },
         onDone: () => _characteristicSubscriptions.remove(deviceId),
       );
       _characteristicSubscriptions[deviceId] = subscription;
     } catch (e) {
       _characteristicSubscriptions.remove(deviceId);
-      print('[BLE] Subscription failed: $e');
     }
   }
 
@@ -183,7 +170,6 @@ class BleManager {
   Future<bool> broadcastMessage(SosMessage message) async {
     try {
       if (_nearbyDevices.isEmpty) {
-        print('[BLE] No devices to broadcast to');
         return false;
       }
 
@@ -191,7 +177,6 @@ class BleManager {
         Uint8List.fromList(utf8.encode(jsonEncode(message.toJson()))),
       );
     } catch (e) {
-      print('[BLE] Broadcast failed: $e');
       return false;
     }
   }
@@ -219,7 +204,6 @@ class BleManager {
       );
       return true;
     } catch (e) {
-      print('[BLE] Failed to send to ${device.name}: $e');
       return false;
     }
   }
@@ -242,10 +226,8 @@ class BleManager {
       // Note: Direct BLE advertising API varies by platform.
       // This is a placeholder for cross-platform approach.
       _isAdvertising = true;
-      print('[BLE] Advertising started as: $deviceName');
       return true;
     } catch (e) {
-      print('[BLE] Advertising start failed: $e');
       return false;
     }
   }
@@ -254,10 +236,8 @@ class BleManager {
   Future<bool> stopAdvertising() async {
     try {
       _isAdvertising = false;
-      print('[BLE] Advertising stopped');
       return true;
     } catch (e) {
-      print('[BLE] Advertising stop failed: $e');
       return false;
     }
   }
@@ -277,6 +257,5 @@ class BleManager {
     _characteristicSubscriptions.clear();
     await _incomingMessagesController.close();
     await _receivedFramesController.close();
-    print('[BLE] Disposed');
   }
 }
