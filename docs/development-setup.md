@@ -16,6 +16,13 @@ flutter analyze
 flutter test
 ```
 
+To let an internet-connected Android gateway upload queued SOS messages and
+load the shared SOS feed, set `RELAYX_API_BASE_URL` at launch/build time to
+the team's reachable HTTPS API URL ending in `/api/v1`.
+
+Without this value, peer relays and the local SOS queue still run, but the
+gateway cannot sync with or load the backend.
+
 The mock communication port and mock network status monitor run without radios. Existing plugin-backed transport code still needs device permissions and device testing.
 
 ## Backend

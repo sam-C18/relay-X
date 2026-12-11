@@ -1,9 +1,7 @@
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../foundation/testing/debug_drill_controller.dart';
-import 'incoming_sos_feed_screen.dart';
-import 'sos_queue_screen.dart';
 import '../widgets/app_theme.dart';
 
 /// Settings screen — manage all permissions required by RelayX.
@@ -19,30 +17,31 @@ import '../widgets/app_theme.dart';
 ///   • Android: ACCESS_FINE_LOCATION
 ///   • iOS: NSLocationWhenInUseUsageDescription
 ///
-/// Background mode (OPTIONAL — improves relay coverage):
-///   • Android: FOREGROUND_SERVICE + RECEIVE_BOOT_COMPLETED
-///   • iOS: Background Modes → bluetooth-central + location
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     this.drillController,
     this.localKeyFingerprint,
+    this.localOriginId,
+    this.localPublicKeyBase64,
+    this.trustPeerKey,
   });
 
   final DebugDrillController? drillController;
   final Future<String> Function()? localKeyFingerprint;
+  final String? localOriginId;
+  final Future<String> Function()? localPublicKeyBase64;
+  final Future<void> Function(String originId, String publicKeyBase64)?
+      trustPeerKey;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  // Mock toggle state — replace with real platform calls in production
   bool _bluetoothEnabled = true;
-  bool _wifiDirectEnabled = false; // starts off — requires explicit grant
+  bool _wifiDirectEnabled = false;
   bool _locationEnabled = true;
-  bool _backgroundEnabled = false;
-  bool _isDrillRunning = false;
 
   @override
   void initState() {
@@ -88,12 +87,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _enablePermission(Permission.location);
   }
 
-  /// SOS can fire if at least one mesh transport + location are enabled
+  /// The active Nearby transport requires Bluetooth, Nearby and location access.
   bool get _canSendSos =>
-      (_bluetoothEnabled || _wifiDirectEnabled) && _locationEnabled;
-
-  /// Both mesh channels active = maximum relay coverage
-  bool get _isDualMesh => _bluetoothEnabled && _wifiDirectEnabled;
+      _bluetoothEnabled && _wifiDirectEnabled && _locationEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildSectionLabel('MESH TRANSPORT'),
                   const SizedBox(height: 4),
                   _buildSectionNote(
-                    'At least one transport must be active to send SOS.',
+                    'Nearby Connections is the active peer transport.',
                   ),
                   const SizedBox(height: 10),
 
@@ -119,11 +115,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildToggleCard(
                     icon: Icons.bluetooth_rounded,
                     title: 'Bluetooth',
-                    subtitle: 'BLE mesh transport — short range, low power',
-                    badgeLabel: 'MESH',
+                    subtitle:
+                        'Bluetooth permissions required by Nearby Connections',
+                    badgeLabel: 'REQUIRED',
                     value: _bluetoothEnabled,
-                    onChanged: (v) => setState(() => _bluetoothEnabled = v),
-                    actionLabel: _bluetoothEnabled ? null : 'ENABLE BLUETOOTH',
+                    actionLabel:
+                        _bluetoothEnabled ? null : 'GRANT BLUETOOTH ACCESS',
                     onAction: _bluetoothEnabled ? null : _enableBluetooth,
                     permNote: 'Android: BLUETOOTH_CONNECT + BLUETOOTH_SCAN\n'
                         'iOS: NSBluetoothAlwaysUsageDescription',
@@ -139,20 +136,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     badgeLabel: 'NEARBY',
                     badgeColor: AppTheme.wifiBlue,
                     value: _wifiDirectEnabled,
-                    onChanged: (v) => setState(() => _wifiDirectEnabled = v),
                     actionLabel:
-                        _wifiDirectEnabled ? null : 'ENABLE WI-FI DIRECT',
+                        _wifiDirectEnabled ? null : 'GRANT NEARBY ACCESS',
                     onAction: _wifiDirectEnabled ? null : _enableNearby,
                     permNote: 'Android: Nearby Wi-Fi / Bluetooth permissions\n'
                         '+ location permission on older Android versions',
                     highlightColor: AppTheme.wifiBlue,
                   ),
-
-                  // Dual-mesh badge when both are on
-                  if (_isDualMesh) ...[
-                    const SizedBox(height: 10),
-                    _buildDualMeshBanner(),
-                  ],
 
                   const SizedBox(height: 20),
 
@@ -168,32 +158,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Location / GPS',
                     subtitle: 'Embeds coordinates in SOS payload',
                     value: _locationEnabled,
-                    onChanged: (v) => setState(() => _locationEnabled = v),
                     actionLabel:
                         _locationEnabled ? null : 'GRANT LOCATION ACCESS',
                     onAction: _locationEnabled ? null : _enableLocation,
                     permNote: 'Android: ACCESS_FINE_LOCATION\n'
                         'iOS: NSLocationWhenInUseUsageDescription',
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── Background ─────────────────────────────────────────
-                  _buildSectionLabel('BACKGROUND'),
-                  const SizedBox(height: 4),
-                  _buildSectionNote(
-                    'Optional — keeps relay active when app is minimised.',
-                  ),
-                  const SizedBox(height: 10),
-                  _buildToggleCard(
-                    icon: Icons.notifications_active_rounded,
-                    title: 'Background Mode',
-                    subtitle: 'Relay SOS signals while app is closed',
-                    value: _backgroundEnabled,
-                    onChanged: (v) => setState(() => _backgroundEnabled = v),
-                    permNote:
-                        'Android: FOREGROUND_SERVICE + RECEIVE_BOOT_COMPLETED\n'
-                        'iOS: Background Modes → bluetooth-central + location',
                   ),
 
                   const SizedBox(height: 24),
@@ -318,46 +287,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.security_rounded,
                     title: 'Data Privacy',
                     subtitle:
-                        'All signals are end-to-end encrypted. No server storage.',
+                        'Ed25519 signatures protect message integrity. SOS includes precise location; the backend stores active messages until expiry.',
                   ),
                   _buildInfoCard(
                     icon: Icons.hub_rounded,
-                    title: 'Dual Mesh Protocol',
+                    title: 'Peer Network',
                     subtitle:
-                        'BLE and Nearby Connections are separate replaceable adapters.',
+                        'Google Nearby Connections discovers peers and carries SOS relays.',
                   ),
 
                   _buildDeviceIdentityCard(),
-
-                  if (kDebugMode && widget.drillController != null) ...[
-                    const SizedBox(height: 14),
-                    _buildSectionLabel('DRILL MODE'),
-                    const SizedBox(height: 6),
-                    _buildSectionNote(
-                      'Debug only. Uses a bundled fixture with synthetic 0.0, 0.0 coordinates and in-memory radio fakes. No GPS or live radio is used.',
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _isDrillRunning
-                            ? null
-                            : () => _runDrill(incoming: true),
-                        icon: const Icon(Icons.call_received_rounded),
-                        label: const Text('Simulate Incoming Test SOS'),
-                      ),
-                    ),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _isDrillRunning
-                            ? null
-                            : () => _runDrill(incoming: false),
-                        icon: const Icon(Icons.north_east_rounded),
-                        label: const Text('Simulate Outbound Test SOS'),
-                      ),
-                    ),
-                  ],
+                  if (widget.trustPeerKey != null) _buildPeerTrustCard(),
 
                   const SizedBox(height: 20),
                   _buildStatusSummary(),
@@ -391,14 +331,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _showDeviceIdentity() async {
     final fingerprintFuture = widget.localKeyFingerprint?.call();
+    final publicKeyFuture = widget.localPublicKeyBase64?.call();
+    final identityFuture = fingerprintFuture == null
+        ? null
+        : Future.wait([fingerprintFuture, publicKeyFuture ?? Future.value('')]);
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Device Identity'),
-        content: fingerprintFuture == null
+        content: identityFuture == null
             ? const Text('Local key fingerprint is unavailable.')
-            : FutureBuilder<String>(
-                future: fingerprintFuture,
+            : FutureBuilder<List<String>>(
+                future: identityFuture,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
                     return const SizedBox(
@@ -413,12 +357,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('SHA-256 of the public Ed25519 key'),
+                      const Text(
+                          'Compare this fingerprint with the device you trust.'),
                       const SizedBox(height: 10),
                       SelectableText(
-                        snapshot.data!,
+                        snapshot.data![0],
                         style: const TextStyle(fontFamily: 'monospace'),
                       ),
+                      const SizedBox(height: 12),
+                      if (publicKeyFuture != null) ...[
+                        const Text(
+                            'Share these enrollment values with the next device:'),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                            'Origin ID: ${widget.localOriginId ?? 'unavailable'}'),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          'Public key (Base64): ${snapshot.data![1]}',
+                          style: const TextStyle(fontFamily: 'monospace'),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       const Text('Private key material is never displayed.'),
                     ],
@@ -435,37 +393,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _runDrill({required bool incoming}) async {
-    final controller = widget.drillController;
-    if (controller == null) return;
-    setState(() => _isDrillRunning = true);
-    try {
-      if (incoming) {
-        await controller.simulateIncoming();
-      } else {
-        await controller.simulateOutbound();
-      }
-      if (!mounted) return;
-      setState(() => _isDrillRunning = false);
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => incoming
-              ? IncomingSosFeedScreen(
-                  outbox: controller.outbox,
-                  localOriginId: controller.localOriginId,
-                )
-              : SosQueueScreen(
-                  outbox: controller.outbox,
-                  localOriginId: controller.localOriginId,
-                ),
+  Widget _buildPeerTrustCard() => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceCard,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.borderColor),
+        ),
+        child: ListTile(
+          leading:
+              Icon(Icons.verified_user_outlined, color: AppTheme.textSecondary),
+          title: const Text('Trust a relay device'),
+          subtitle: const Text('Import its origin ID and public key'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: _showTrustPeerDialog,
         ),
       );
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isDrillRunning = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The local SOS drill could not run.')),
+
+  Future<void> _showTrustPeerDialog() async {
+    final originId = TextEditingController();
+    final publicKey = TextEditingController();
+    try {
+      final values = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Trust relay device'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                    'Compare the key fingerprint in person before trusting this device.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: originId,
+                  decoration: const InputDecoration(labelText: 'Origin ID'),
+                ),
+                TextField(
+                  controller: publicKey,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                      labelText: 'Ed25519 public key (Base64)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, {
+                'originId': originId.text,
+                'publicKey': publicKey.text,
+              }),
+              child: const Text('Trust device'),
+            ),
+          ],
+        ),
       );
+      if (values == null) return;
+      final trust = widget.trustPeerKey;
+      if (trust == null) throw StateError('Trust storage is unavailable');
+      await trust(values['originId']!, values['publicKey']!);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Relay device trusted')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not trust device: $error')),
+      );
+    } finally {
+      originId.dispose();
+      publicKey.dispose();
     }
   }
 
@@ -539,7 +543,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String title,
     required String subtitle,
     required bool value,
-    required ValueChanged<bool> onChanged,
     String? badgeLabel,
     Color? badgeColor,
     Color? highlightColor,
@@ -620,12 +623,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
-              Switch(
-                value: value,
-                onChanged: onChanged,
-                activeThumbColor: activeColor,
-                inactiveThumbColor: AppTheme.textMuted,
-                inactiveTrackColor: AppTheme.disabledGrey,
+              Icon(
+                value ? Icons.check_circle : Icons.error_outline,
+                color: stateColor,
+                size: 20,
               ),
             ],
           ),
@@ -707,52 +708,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ── Dual mesh active banner ────────────────────────────────────────────────
-  Widget _buildDualMeshBanner() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppTheme.successGreen.withValues(alpha: 0.08),
-            AppTheme.wifiBlue.withValues(alpha: 0.08),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.successGreen.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.hub_rounded, color: AppTheme.successGreen, size: 16),
-          const SizedBox(width: 10),
-          Expanded(
-            child: RichText(
-              text: TextSpan(
-                style: const TextStyle(fontSize: 11),
-                children: [
-                  TextSpan(
-                    text: 'DUAL MESH ACTIVE ',
-                    style: TextStyle(
-                      color: AppTheme.successGreen,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  TextSpan(
-                    text:
-                        '— BLE and Nearby Connections transports are available. '
-                        'Radio behavior requires physical-device testing.',
-                    style: TextStyle(color: AppTheme.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Static info card ───────────────────────────────────────────────────────
   Widget _buildInfoCard({
     required IconData icon,
     required String title,
@@ -800,17 +755,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final Color color;
     final IconData icon;
 
-    if (_canSendSos && _isDualMesh) {
-      message = 'All systems ready. Dual mesh active — maximum coverage.';
+    if (_canSendSos) {
+      message = 'Permissions granted. Searching for Nearby Connections peers.';
       color = AppTheme.successGreen;
       icon = Icons.check_circle_outline_rounded;
-    } else if (_canSendSos) {
-      message = 'SOS ready. Enable Nearby Connections for another transport.';
-      color = AppTheme.warningOrange;
-      icon = Icons.info_outline_rounded;
     } else {
-      message =
-          'Enable at least one mesh transport + location to activate SOS.';
+      message = 'Grant Bluetooth, Nearby and location access to activate SOS.';
       color = AppTheme.sosRed;
       icon = Icons.error_outline_rounded;
     }

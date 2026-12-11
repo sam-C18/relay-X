@@ -22,17 +22,16 @@ void main() {
 
     expect(publishCalls, 1);
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    expect(find.text('SOS SENT'), findsOneWidget);
+    expect(find.text('SOS SAVED LOCALLY'), findsOneWidget);
     expect(find.text('Saved locally'), findsOneWidget);
     expect(find.text('Peer receipt unconfirmed'), findsOneWidget);
     expect(find.text('Queued for backend sync'), findsOneWidget);
-    expect(find.textContaining('does not mean emergency responders'),
+    expect(find.textContaining('does not mean responders have been dispatched'),
         findsOneWidget);
     expect(find.textContaining('123.456'), findsNothing);
   });
 
-  testWidgets('calm-down info control reveals short grounding tips',
-      (tester) async {
+  testWidgets('saved SOS shows short grounding tips', (tester) async {
     final confirmed = _confirmedMessage();
 
     await tester.pumpWidget(MaterialApp(
@@ -43,22 +42,17 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Calm-down tips'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Breathe slowly: inhale 4 seconds, hold 4, exhale 4.'),
-        findsOneWidget);
-    expect(find.text('Drop your shoulders and unclench your jaw.'),
-        findsOneWidget);
-    expect(
-        find.text(
-            'If safe, move to a visible, sheltered spot and conserve phone battery.'),
-        findsOneWidget);
-    expect(
-        find.text(
-            'Keep Bluetooth & Nearby on so nearby RELAYX devices can receive your packet.'),
-        findsOneWidget);
-    expect(find.textContaining('responders have dispatched'), findsWidgets);
+    final tips = [
+      'Breathe slowly: inhale 4 seconds, hold 4, exhale 4.',
+      'Drop your shoulders and unclench your jaw.',
+      'If safe, move to a visible, sheltered spot and conserve phone battery.',
+      'Keep Bluetooth & Nearby on so nearby RELAYX devices can receive your packet.',
+      'Sending or queueing does not mean emergency responders have dispatched.',
+    ];
+    for (final tip in tips) {
+      expect(find.text(tip), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    }
   });
 }
 

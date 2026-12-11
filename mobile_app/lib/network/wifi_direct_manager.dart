@@ -24,12 +24,14 @@ class WifiDirectManager {
       StreamController<RawTransportFrame>.broadcast();
 
   final List<String> _connectedDeviceIds = [];
+  final Set<String> _pendingConnectionIds = {};
   bool _isAdvertising = false;
   bool _isDiscovering = false;
 
   /// Stream of incoming SOS messages from other devices
   Stream<SosMessage> get incomingMessages => _incomingMessagesController.stream;
-  Stream<RawTransportFrame> get receivedFrames => _receivedFramesController.stream;
+  Stream<RawTransportFrame> get receivedFrames =>
+      _receivedFramesController.stream;
 
   /// List of currently connected nearby devices
   List<String> get connectedDeviceIds => _connectedDeviceIds;
@@ -80,6 +82,10 @@ class WifiDirectManager {
 
   /// Request connection to a discovered endpoint
   Future<bool> requestConnection(String endpointId) async {
+    if (_connectedDeviceIds.contains(endpointId) ||
+        !_pendingConnectionIds.add(endpointId)) {
+      return true;
+    }
     try {
       await _nearby.requestConnection(
         deviceName,
@@ -90,6 +96,7 @@ class WifiDirectManager {
       );
       return true;
     } catch (e) {
+      _pendingConnectionIds.remove(endpointId);
       return false;
     }
   }
@@ -97,7 +104,8 @@ class WifiDirectManager {
   /// Broadcast a SOS message to all connected devices
   Future<bool> broadcastMessage(SosMessage message) async {
     try {
-      return broadcastPayload(Uint8List.fromList(utf8.encode(jsonEncode(message.toJson()))));
+      return broadcastPayload(
+          Uint8List.fromList(utf8.encode(jsonEncode(message.toJson()))));
     } catch (e) {
       return false;
     }
@@ -127,12 +135,14 @@ class WifiDirectManager {
 
   /// Handlers for Nearby Connections API callbacks
 
-  void _handleConnectionInitiated(String endpointId, ConnectionInfo connectionInfo) {
+  void _handleConnectionInitiated(
+      String endpointId, ConnectionInfo connectionInfo) {
     // Auto-accept connections for mesh relay
     _acceptConnection(endpointId);
   }
 
   void _handleConnectionResult(String endpointId, Status status) {
+    _pendingConnectionIds.remove(endpointId);
     if (status == Status.CONNECTED) {
       if (!_connectedDeviceIds.contains(endpointId)) {
         _connectedDeviceIds.add(endpointId);
@@ -143,16 +153,19 @@ class WifiDirectManager {
   }
 
   void _handleDisconnected(String endpointId) {
+    _pendingConnectionIds.remove(endpointId);
     _connectedDeviceIds.remove(endpointId);
   }
 
-  void _handleEndpointFound(String endpointId, String endpointName, String serviceId) {
+  void _handleEndpointFound(
+      String endpointId, String endpointName, String serviceId) {
     // Automatically request connection to discovered endpoints
     requestConnection(endpointId);
   }
 
   void _handleEndpointLost(String endpointId) {
     _connectedDeviceIds.remove(endpointId);
+    _pendingConnectionIds.remove(endpointId);
   }
 
   void _acceptConnection(String endpointId) {
@@ -161,22 +174,21 @@ class WifiDirectManager {
         endpointId,
         onPayLoadRecieved: _handlePayloadReceived,
       );
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   void _handlePayloadReceived(String endpointId, Payload payload) {
     try {
       if (payload.type == PayloadType.BYTES) {
         final bytes = Uint8List.fromList(payload.bytes!);
-        _receivedFramesController.add(RawTransportFrame(peerId: endpointId, payload: bytes));
+        _receivedFramesController
+            .add(RawTransportFrame(peerId: endpointId, payload: bytes));
         final jsonString = utf8.decode(bytes);
         final json = jsonDecode(jsonString) as Map<String, dynamic>;
         final message = SosMessage.fromJson(json);
         _incomingMessagesController.add(message);
       }
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   /// Stop advertising and discovery
@@ -184,16 +196,14 @@ class WifiDirectManager {
     try {
       await _nearby.stopAdvertising();
       _isAdvertising = false;
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   Future<void> stopDiscovery() async {
     try {
       await _nearby.stopDiscovery();
       _isDiscovering = false;
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   /// Disconnect from all devices and cleanup
@@ -203,10 +213,10 @@ class WifiDirectManager {
         await _nearby.disconnectFromEndpoint(deviceId);
       }
       _connectedDeviceIds.clear();
+      _pendingConnectionIds.clear();
       await stopAdvertising();
       await stopDiscovery();
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   /// Cleanup resources

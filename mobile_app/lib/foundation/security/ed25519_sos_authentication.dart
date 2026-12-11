@@ -82,6 +82,10 @@ class SecureEd25519KeyProvider implements Ed25519KeyProvider {
         .join(':');
     return 'SHA-256:$fingerprint';
   }
+
+  Future<String> publicKeyBase64() async => base64Encode(
+        (await (await loadOrCreateKeyPair()).extractPublicKey()).bytes,
+      );
 }
 
 /// Secure storage for keys admitted by an explicit local trust decision.

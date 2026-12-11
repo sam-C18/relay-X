@@ -4,13 +4,13 @@ RELAYX is an offline emergency SOS communication project exploring device-to-dev
 
 ## Current status
 
-- The Flutter app preserves its existing SOS UI, GPS, Google Nearby Connections manager, and BLE implementation. `CommunicationPort` adapters now wrap the existing Nearby and BLE managers; physical-device radio behavior remains unverified. Classic Bluetooth/SPP is out of scope (a future replaceable adapter is possible).
-- `mobile_app/lib/foundation/` contains communication, relay strategy, network status, repository, payload codec, security, queue contracts, an inbound coordinator, and test fakes. The relay algorithm is intentionally unselected.
+- The Flutter app creates signed SOS envelopes and stores them locally before attempting peer delivery. Google Nearby Connections searches for peers, and the active relay strategy forwards accepted messages to other connected peers until expiry or the hop limit. BLE advertising is not active; Classic Bluetooth/SPP is out of scope.
+- Receivers verify Ed25519 signatures against manually enrolled peer keys. Every relay and gateway device must trust the SOS origin key before accepting and forwarding it.
 - `backend/app/` provides a versioned API, SQLite-default persistence configuration, SOS schemas, and health and SOS endpoints.
 - `dashboard/` provides a decoupled API client, SOS list, UI states, and a vendor-neutral map adapter seam.
 - `contracts/` defines the v1 SOS envelope and delivery states.
 
-This is a development foundation, not a claim of production readiness. The app-scoped `InboundCoordinator` owns the v1 receive path, validates and authenticates frames, and uses SQLite to deduplicate accepted message IDs and persist backend-sync outbox records. Confirmed local SOS messages are converted to v1, signed, persisted, and sent through the same protocol boundary. A backend upload worker, peer key enrollment/distribution, physical-device radio verification, and a real map SDK adapter are not complete. Unknown signing keys are rejected. The default `RelayStrategy` defers forwarding; multi-hop forwarding is not operational.
+An internet-connected gateway uploads queued SOS records while the app is open when built with `RELAYX_API_BASE_URL` set to a reachable HTTPS API ending in `/api/v1`. The mobile Feed loads active backend SOS records and plots their locations on OpenStreetMap tiles. These radio, gateway, and map flows still require validation on the review phones and backend. Messages with unknown signing keys are rejected.
 
 ## Architecture and team workflow
 

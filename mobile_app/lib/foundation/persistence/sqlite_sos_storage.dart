@@ -313,5 +313,22 @@ class SqliteSosStorage implements BackendSyncQueue {
     });
   }
 
+  Future<bool> expireBackendSync(String messageId) async =>
+      _database.transaction((transaction) async {
+        final updated = await transaction.update(
+          'seen_messages',
+          {'backend_sync_status': 'expired'},
+          where: 'message_id = ?',
+          whereArgs: [messageId],
+        );
+        if (updated == 0) return false;
+        await transaction.delete(
+          'backend_sync_outbox',
+          where: 'message_id = ?',
+          whereArgs: [messageId],
+        );
+        return true;
+      });
+
   Future<void> close() => _database.close();
 }

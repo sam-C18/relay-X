@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../adapters/ble_communication_adapter.dart';
 import '../adapters/nearby_communication_adapter.dart';
 import '../contracts/relay_strategy.dart';
 import '../contracts/sos_protocol.dart';
+import '../contracts/connectivity_status_monitor.dart';
 import '../identity/installation_identity_provider.dart';
 import '../persistence/sqlite_sos_storage.dart';
 import '../security/ed25519_sos_authentication.dart';
@@ -13,16 +16,29 @@ import '../../sos/sos_repository.dart';
 import 'inbound_coordinator.dart';
 import 'local_sos_envelope_factory.dart';
 import 'local_sos_publisher.dart';
+import 'backend_sync_worker.dart';
 import 'multi_transport_communication_port.dart';
 
-/// Delays relay behavior until a research-owned strategy is supplied. This is
-/// an explicit no-forwarding default, not a selected relay algorithm.
-class ResearchPendingRelayStrategy implements RelayStrategy {
-  const ResearchPendingRelayStrategy();
+/// Forwards an accepted SOS to all connected peers except the sender.
+class ConnectedPeersRelayStrategy implements RelayStrategy {
+  const ConnectedPeersRelayStrategy();
 
   @override
-  Future<RelayDecision> decide(RelayContext context) async =>
-      const RelayDecision(disposition: RelayDisposition.defer);
+  Future<RelayDecision> decide(RelayContext context) async {
+    if (DateTime.now().toUtc().isAfter(context.expiresAt) ||
+        context.hopCount >= context.hopLimit) {
+      return const RelayDecision(disposition: RelayDisposition.doNotForward);
+    }
+    final targets = context.connectedPeerIds
+        .where((peerId) => peerId != context.receivedFromPeerId)
+        .toList(growable: false);
+    return RelayDecision(
+      disposition: targets.isEmpty
+          ? RelayDisposition.doNotForward
+          : RelayDisposition.forward,
+      targetPeerIds: targets,
+    );
+  }
 }
 
 /// App-scoped composition for the v1 pipeline and the existing radio managers.
@@ -37,6 +53,8 @@ class RelayxRuntime {
     required this.nearbyAdapter,
     required this.localOriginId,
     required this.keyProvider,
+    required this.trustedKeys,
+    required this.backendSyncWorker,
   });
 
   final SqliteSosStorage storage;
@@ -48,12 +66,24 @@ class RelayxRuntime {
   final NearbyCommunicationAdapter nearbyAdapter;
   final String localOriginId;
   final SecureEd25519KeyProvider keyProvider;
+  final FlutterSecureTrustedPublicKeyStore trustedKeys;
+  final BackendSyncWorker backendSyncWorker;
 
   Future<String> localPublicKeyFingerprint() =>
       keyProvider.publicKeyFingerprint();
 
+  Future<String> localPublicKeyBase64() => keyProvider.publicKeyBase64();
+
+  Future<void> trustPeerKey(String originId, String publicKeyBase64) async {
+    final decoded = base64Decode(publicKeyBase64.trim());
+    if (decoded.length != 32) {
+      throw const FormatException('Public key must be a 32-byte Ed25519 key');
+    }
+    await trustedKeys.trust(originId.trim(), decoded);
+  }
+
   static Future<RelayxRuntime> createDefault({
-    RelayStrategy relayStrategy = const ResearchPendingRelayStrategy(),
+    RelayStrategy relayStrategy = const ConnectedPeersRelayStrategy(),
   }) async {
     const secureStorage = FlutterSecureStorage();
     final secureValues = FlutterSecureValueStore(storage: secureStorage);
@@ -64,9 +94,17 @@ class RelayxRuntime {
     );
     final originId = await identityProvider.getOriginId();
     final storage = await SqliteSosStorage.open();
+    final backendSyncWorker = BackendSyncWorker(
+      storage: storage,
+      network: ConnectivityStatusMonitor(),
+      apiBaseUrl: const String.fromEnvironment('RELAYX_API_BASE_URL'),
+    );
     final ble = BleCommunicationAdapter(manager: BleManager());
     final nearby = NearbyCommunicationAdapter(manager: WifiDirectManager());
-    final communication = MultiTransportCommunicationPort([ble, nearby]);
+    // Nearby Connections is the active peer transport. BLE advertising in
+    // the legacy manager is not implemented, so it is not presented as a
+    // second working relay path.
+    final communication = MultiTransportCommunicationPort([nearby]);
     const codec = JsonSosPayloadCodec();
     final authenticator =
         Ed25519SosMessageAuthenticator(trustedKeys: trustedKeys);
@@ -102,12 +140,24 @@ class RelayxRuntime {
       nearbyAdapter: nearby,
       localOriginId: originId,
       keyProvider: keyProvider,
+      trustedKeys: trustedKeys,
+      backendSyncWorker: backendSyncWorker,
     );
   }
 
-  Future<void> start() => coordinator.start();
+  Future<void> start() async {
+    Object? radioError;
+    try {
+      await coordinator.start();
+    } catch (error) {
+      radioError = error;
+    }
+    await backendSyncWorker.start();
+    if (radioError != null) throw radioError;
+  }
 
   Future<void> dispose() async {
+    await backendSyncWorker.dispose();
     await coordinator.stop();
     await bleAdapter.dispose();
     await nearbyAdapter.dispose();

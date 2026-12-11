@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'screens/home_screen.dart';
@@ -12,7 +12,6 @@ import 'foundation/application/local_sos_envelope_factory.dart';
 import 'foundation/identity/installation_identity_provider.dart';
 import 'foundation/contracts/network_status_monitor.dart';
 import 'foundation/contracts/connectivity_status_monitor.dart';
-import 'foundation/testing/debug_drill_controller.dart';
 import 'widgets/app_theme.dart';
 
 void main() async {
@@ -24,7 +23,6 @@ void main() async {
   }
 
   RelayxRuntime? runtime;
-  DebugDrillController? drillController;
   if (!kIsWeb) {
     try {
       final createdRuntime = await RelayxRuntime.createDefault();
@@ -35,16 +33,6 @@ void main() async {
       debugPrint('[Main] runtime startup failed: $error');
     }
   }
-  if (kDebugMode) {
-    try {
-      drillController = await DebugDrillController.create(
-        localOriginId: runtime?.localOriginId ?? 'relayx-debug-local-origin',
-      );
-    } catch (_) {
-      debugPrint('[Main] debug drill mode unavailable');
-    }
-  }
-
   // Lock to portrait for emergency usability
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -64,7 +52,6 @@ void main() async {
   runApp(SignalLostApp(
     runtime: runtime,
     networkStatusMonitor: ConnectivityStatusMonitor(),
-    drillController: drillController,
   ));
 }
 
@@ -76,7 +63,6 @@ class SignalLostApp extends StatelessWidget {
     this.activeSosBuilder,
     this.runtime,
     this.networkStatusMonitor,
-    this.drillController,
   });
 
   /// Optional screen composition seam for widget tests and host integration.
@@ -85,7 +71,6 @@ class SignalLostApp extends StatelessWidget {
   final Widget Function(BuildContext, ConfirmedSosMessage)? activeSosBuilder;
   final RelayxRuntime? runtime;
   final NetworkStatusMonitor? networkStatusMonitor;
-  final DebugDrillController? drillController;
 
   static final _installationIdentityProvider = InstallationIdentityProvider(
     store: SharedPreferencesInstallationIdentityStore(),
@@ -128,12 +113,17 @@ class SignalLostApp extends StatelessWidget {
                 networkStatusMonitor: networkStatusMonitor,
                 outbox: runtime?.storage.outbox,
                 localOriginId: runtime?.localOriginId,
-                envelopeFactory:
-                  (runtime == null && !kIsWeb) ? null : _localSosEnvelopeFactory,
+                backendApiBaseUrl:
+                    const String.fromEnvironment('RELAYX_API_BASE_URL'),
+                envelopeFactory: (runtime == null && !kIsWeb)
+                    ? null
+                    : _localSosEnvelopeFactory,
               ),
           '/settings': (context) => SettingsScreen(
-                drillController: drillController,
                 localKeyFingerprint: runtime?.localPublicKeyFingerprint,
+                localOriginId: runtime?.localOriginId,
+                localPublicKeyBase64: runtime?.localPublicKeyBase64,
+                trustPeerKey: runtime?.trustPeerKey,
               ),
         },
         onGenerateRoute: (settings) {

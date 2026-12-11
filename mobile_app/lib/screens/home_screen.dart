@@ -31,6 +31,7 @@ class HomeScreen extends StatefulWidget {
     this.networkStatusMonitor,
     this.outbox,
     this.localOriginId,
+    this.backendApiBaseUrl = '',
     this.envelopeFactory,
     this.enablePlatformServices = true,
   });
@@ -40,6 +41,7 @@ class HomeScreen extends StatefulWidget {
   final NetworkStatusMonitor? networkStatusMonitor;
   final BackendSyncOutbox? outbox;
   final String? localOriginId;
+  final String backendApiBaseUrl;
   final LocalSosEnvelopeFactory? envelopeFactory;
   final bool enablePlatformServices;
 
@@ -665,7 +667,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: _StatusCard(
                 icon: Icons.route_outlined,
                 label: 'RELAY',
-                value: 'v1 · Deferred',
+                value: 'v1 · ACTIVE',
                 height: cardHeight,
                 color: AppTheme.textSecondary)),
       ],
@@ -699,7 +701,8 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => IncomingSosFeedScreen(
                       outbox: widget.outbox,
-                      localOriginId: widget.localOriginId)))),
+                      localOriginId: widget.localOriginId,
+                      apiBaseUrl: widget.backendApiBaseUrl)))),
           _NavItem(
               icon: Icons.inbox_outlined,
               label: 'Outbox',

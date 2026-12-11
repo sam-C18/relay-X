@@ -135,7 +135,7 @@ class _SosQueueScreenState extends State<SosQueueScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Peer delivery or backend queueing does not mean emergency responders have been dispatched. Background backend upload is not active yet.',
+              'Peer delivery or backend queueing does not mean emergency responders have been dispatched. Backend sync runs while the app is open when an API URL is configured.',
               style: TextStyle(
                 color: AppTheme.textPrimary,
                 fontSize: 11,
@@ -189,7 +189,7 @@ class _QueueRecordCard extends StatelessWidget {
             : 'Accepted inbound SOS';
     final peerState = isLocal
         ? 'Saved locally; peer receipt not recorded'
-        : 'Received by this device; forwarding deferred';
+        : 'Accepted here; forwarded to connected peers when available';
     final backendState = expired
         ? 'Queued locally; message expired before sync'
         : 'Queued for backend sync';

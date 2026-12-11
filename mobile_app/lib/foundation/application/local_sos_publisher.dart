@@ -24,7 +24,11 @@ class LocalSosPublisher {
     final signed = await _signer.sign(confirmed.envelope);
     final result = await _queue.enqueue(signed);
     if (result == BackendSyncEnqueueResult.duplicate) return signed;
-    await _communication.broadcast(_codec.encode(signed));
+    try {
+      await _communication.broadcast(_codec.encode(signed));
+    } catch (_) {
+      // A saved offline SOS remains valid even before a nearby peer connects.
+    }
     return signed;
   }
 }

@@ -57,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    expect(find.text('SOS SENT'), findsOneWidget);
+    expect(find.text('SOS SAVED LOCALLY'), findsOneWidget);
     await gesture.up();
   });
 }

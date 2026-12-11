@@ -44,6 +44,7 @@ void main() {
       home: IncomingSosFeedScreen(
         outbox: outbox,
         localOriginId: _localOriginId,
+        loadMapTiles: false,
       ),
     ));
     await tester.pumpAndSettle();
@@ -53,7 +54,7 @@ void main() {
     expect(find.text('synthetic-incoming-fixture-expired'), findsNothing);
     expect(find.text('1 prior hops'), findsNothing);
     expect(
-      find.textContaining('Multi-hop forwarding is deferred in this build.'),
+      find.textContaining('A reachable HTTPS backend is required'),
       findsOneWidget,
     );
     expect(_coordinatePairFinder, findsNothing);

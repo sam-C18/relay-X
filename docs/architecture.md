@@ -38,10 +38,10 @@ The inbound coordinator owns the app-scoped receive → authenticate → dedupli
 - `foundation/contracts`: communication, relay strategy, repository, network status, protocol codec, authentication, and backend queue seams.
 - `foundation/application`: app-scoped inbound orchestration. Dependencies are constructor-injected.
 - `foundation/testing`: deterministic fakes. No radio plugins are needed for contract tests.
-- `foundation/adapters`: `NearbyCommunicationAdapter` wraps Google Nearby Connections through the legacy `WifiDirectManager`; `BleCommunicationAdapter` wraps `flutter_reactive_ble`. Both expose opaque frames through `CommunicationPort`. The legacy typed-message listeners remain active for existing screens until a separately approved single-path receive cutover. Neither adapter chooses a relay policy. Classic Bluetooth/SPP is out of scope; a future adapter could be added against the same contract.
+- `foundation/adapters`: `NearbyCommunicationAdapter` wraps Google Nearby Connections through the legacy `WifiDirectManager` and is the active peer transport. `BleCommunicationAdapter` remains for Bluetooth state and permission checks; BLE advertising is not active and it is excluded from the relay port. Classic Bluetooth/SPP is out of scope.
 - `network`, `services`, `sos`, `gateway`: preserved existing implementation areas. Adapter presence does not mean hardware behavior has been verified; BLE and Nearby radio testing on physical devices remains outstanding.
 
-Confirmed local SOS messages cross the application mapper into v1, are signed and persisted with their backend outbox record before transport broadcast. BLE and Nearby receive opaque v1 bytes into the app-scoped coordinator. Legacy typed receive listeners remain active for legacy frames; the coordinator rejects legacy payloads rather than promoting them to authenticated v1.
+Confirmed local SOS messages cross the application mapper into v1, are signed and persisted with their backend outbox record before Nearby broadcast. The app-scoped coordinator verifies an explicitly enrolled origin key, deduplicates, stores, and forwards accepted messages to connected peers other than the sender. A foreground worker retries backend uploads against the configured HTTPS API.
 
 ## Backend boundaries
 
@@ -55,6 +55,6 @@ Confirmed local SOS messages cross the application mapper into v1, are signed an
 
 - Domain contracts do not depend on Flutter plugins, FastAPI, a map SDK, or a relay strategy implementation.
 - Transport adapters deliver frames; they do not decide which messages to relay.
-- Relay strategy implementations are selected through dependency injection. No final algorithm is selected by this foundation.
-- SOS payloads are untrusted until Ed25519 verification succeeds against an explicitly trusted public key. Private key persistence and signature verification are implemented; key distribution, enrollment, rotation, and revocation remain unresolved, so production authentication is incomplete.
+- The default relay strategy forwards to all connected peers other than the sender, bounded by message expiry and hop limit.
+- SOS payloads are accepted only after Ed25519 verification against an explicitly trusted public key. Settings supports manual origin ID/public key enrollment; automated rotation and revocation are not implemented.
 - Avoid logging coordinates or raw payloads. Establish retention, privacy, and operational access rules before production use.

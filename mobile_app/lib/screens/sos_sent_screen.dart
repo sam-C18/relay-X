@@ -100,7 +100,7 @@ class _SosSentScreenState extends State<SosSentScreen> {
                     _buildConfirmationMark(),
                     const SizedBox(height: 14),
                     Text(
-                      _wasSent ? 'SOS SENT' : 'SOS NOT CONFIRMED',
+                      _wasSent ? 'SOS SAVED LOCALLY' : 'SOS NOT CONFIRMED',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: _wasSent
@@ -115,7 +115,7 @@ class _SosSentScreenState extends State<SosSentScreen> {
                       _isSending
                           ? 'Preparing local delivery...'
                           : _wasSent
-                              ? 'Local publish operation completed.'
+                              ? 'Saved on this device. Nearby peer delivery will be attempted when a peer is connected.'
                               : 'Publish did not complete. Check the queue before retrying.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -247,7 +247,7 @@ class _SosSentScreenState extends State<SosSentScreen> {
           ),
         ),
         child: Text(
-          'Sending or queueing this SOS does not mean emergency responders have been dispatched. Background backend upload is not active.',
+          'Sending or queueing does not mean responders have been dispatched. Backend upload runs while this app is open when an API URL is configured.',
           style: TextStyle(
             color: AppTheme.textPrimary,
             fontSize: 11,

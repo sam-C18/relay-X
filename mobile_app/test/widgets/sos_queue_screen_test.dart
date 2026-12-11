@@ -55,7 +55,8 @@ void main() {
     expect(find.text('Accepted inbound via relay'), findsOneWidget);
     expect(
         find.text('Saved locally; peer receipt not recorded'), findsOneWidget);
-    expect(find.text('Received by this device; forwarding deferred'),
+    expect(
+        find.text('Accepted here; forwarded to connected peers when available'),
         findsOneWidget);
     expect(find.text('Queued for backend sync'), findsNWidgets(2));
     expect(find.text('1'), findsOneWidget);

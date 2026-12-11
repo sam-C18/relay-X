@@ -1,24 +1,34 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import '../foundation/contracts/sos_protocol.dart';
 import '../foundation/persistence/sqlite_sos_storage.dart';
 import '../widgets/app_theme.dart';
+import 'sos_incident_map.dart';
 
 class IncomingSosFeedScreen extends StatefulWidget {
   const IncomingSosFeedScreen({
     super.key,
     required this.outbox,
     required this.localOriginId,
+    this.apiBaseUrl = '',
+    this.loadMapTiles = true,
   });
 
   final BackendSyncOutbox? outbox;
   final String? localOriginId;
+  final String apiBaseUrl;
+  final bool loadMapTiles;
 
   @override
   State<IncomingSosFeedScreen> createState() => _IncomingSosFeedScreenState();
 }
 
 class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
-  late Future<List<BackendSyncOutboxItem>> _alertsFuture;
+  late Future<List<SosEnvelope>> _alertsFuture;
 
   @override
   void initState() {
@@ -26,14 +36,14 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
     _alertsFuture = _loadAlerts();
   }
 
-  Future<List<BackendSyncOutboxItem>> _loadAlerts() async {
+  Future<List<SosEnvelope>> _loadAlerts() async {
     final outbox = widget.outbox;
     final localOriginId = widget.localOriginId;
     if (outbox == null || localOriginId == null) return const [];
 
     final now = DateTime.now().toUtc();
     final seenIds = <String>{};
-    final alerts = <BackendSyncOutboxItem>[];
+    final alerts = <String, SosEnvelope>{};
     for (final item in await outbox.getAll()) {
       final message = item.message;
       if (message.originId == localOriginId ||
@@ -41,11 +51,37 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
           !seenIds.add(message.messageId)) {
         continue;
       }
-      alerts.add(item);
+      alerts[message.messageId] = message;
     }
-    alerts.sort((left, right) =>
-        right.message.createdAt.compareTo(left.message.createdAt));
-    return alerts;
+    if (widget.apiBaseUrl.trim().isNotEmpty) {
+      try {
+        final base = widget.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+        final response = await http
+            .get(Uri.parse('$base/sos'))
+            .timeout(const Duration(seconds: 8));
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(response.body);
+          if (decoded is List) {
+            const codec = JsonSosPayloadCodec();
+            for (final item in decoded) {
+              if (item is! Map<String, dynamic>) continue;
+              final message = codec.decode(
+                Uint8List.fromList(utf8.encode(jsonEncode(item))),
+              );
+              if (message.status == 'active' &&
+                  message.expiresAt.isAfter(now)) {
+                alerts[message.messageId] = message;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Keep locally received SOS visible if the backend is unreachable.
+      }
+    }
+    final result = alerts.values.toList()
+      ..sort((left, right) => right.createdAt.compareTo(left.createdAt));
+    return result;
   }
 
   Future<void> _refresh() async {
@@ -65,7 +101,7 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
             Expanded(
               child: widget.outbox == null
                   ? _buildUnavailable()
-                  : FutureBuilder<List<BackendSyncOutboxItem>>(
+                  : FutureBuilder<List<SosEnvelope>>(
                       future: _alertsFuture,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
@@ -80,11 +116,16 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
                           onRefresh: _refresh,
                           child: ListView.separated(
                             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                            itemCount: alerts.length,
+                            itemCount: alerts.length + 1,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 10),
-                            itemBuilder: (context, index) =>
-                                _IncomingAlertCard(item: alerts[index]),
+                            itemBuilder: (context, index) => index == 0
+                                ? SosIncidentMap(
+                                    messages: alerts,
+                                    loadMapTiles: widget.loadMapTiles,
+                                  )
+                                : _IncomingAlertCard(
+                                    message: alerts[index - 1]),
                           ),
                         );
                       },
@@ -93,7 +134,7 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
-                'This feed shows unexpired records currently held in the backend-sync outbox. Acknowledged payloads are not retained here.',
+                'Gateway feed shows active SOS records held locally or received from the backend. It does not confirm that responders were dispatched.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppTheme.textMuted, fontSize: 10),
               ),
@@ -138,6 +179,10 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
   }
 
   Widget _buildForwardingNote() {
+    final apiUri = Uri.tryParse(widget.apiBaseUrl.trim());
+    final apiState = apiUri == null || apiUri.scheme != 'https'
+        ? 'A reachable HTTPS backend is required to upload and load gateway-wide SOS records.'
+        : 'This device forwards to connected peers and retries backend upload while the app is open.';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -156,7 +201,7 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Multi-hop forwarding is deferred in this build. An alert appearing here does not mean it was forwarded to another peer.',
+              apiState,
               style: TextStyle(
                 color: AppTheme.textPrimary,
                 fontSize: 11,
@@ -189,13 +234,12 @@ class _IncomingSosFeedScreenState extends State<IncomingSosFeedScreen> {
 }
 
 class _IncomingAlertCard extends StatelessWidget {
-  const _IncomingAlertCard({required this.item});
+  const _IncomingAlertCard({required this.message});
 
-  final BackendSyncOutboxItem item;
+  final SosEnvelope message;
 
   @override
   Widget build(BuildContext context) {
-    final message = item.message;
     final isCancelled = message.status == 'cancelled';
     return Container(
       padding: const EdgeInsets.all(14),
